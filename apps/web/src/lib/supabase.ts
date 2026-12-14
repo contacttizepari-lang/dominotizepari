@@ -1,0 +1,21 @@
+import { createClient } from '@supabase/supabase-js';
+
+// Public anon key only. It can read the signed-in player's own rows (RLS) and nothing else.
+export const supabase = createClient(import.meta.env.VITE_SUPABASE_URL, import.meta.env.VITE_SUPABASE_ANON_KEY, {
+  auth: { persistSession: true, autoRefreshToken: true },
+});
+
+export interface Profile {
+  id: string;
+  name: string;
+  phone: string | null;
+  balance: number;
+  role: 'player' | 'admin';
+  matches_played: number;
+  matches_won: number;
+  kabes_count: number;
+  tokens_staked: number;
+  tokens_won: number;
+  daily_stake_limit: number | null;
+  self_excluded_until: string | null;
+}

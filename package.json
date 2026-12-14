@@ -1,0 +1,18 @@
+{
+  "name": "tize-pari",
+  "private": true,
+  "version": "0.1.0",
+  "workspaces": [
+    "packages/*",
+    "apps/*"
+  ],
+  "scripts": {
+    "dev": "npm run dev -w @tize/web",
+    "build": "npm run build -w @tize/web",
+    "test": "npm test -w @tize/engine",
+    "typecheck": "npm run typecheck --workspaces --if-present"
+  },
+  "engines": {
+    "node": ">=22"
+  }
+}
