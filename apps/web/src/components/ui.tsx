@@ -29,7 +29,7 @@ export function PhotoHeader({ back, label = 'Tounen' }: { back?: string; label?:
 }
 
 /** Initials in a circle. */
-export function Avatar({ name, tone = 'blue' }: { name: string; tone?: 'blue' | 'green' }) {
+export function Avatar({ name, tone = 'light' }: { name: string; tone?: 'blue' | 'green' | 'gold' | 'pink' | 'light' }) {
   const parts = name.trim().split(/\s+/);
   // "Jean Paul" → JP, "TiJo" → TJ, "Marie" → M
   const caps = name.trim().slice(1).match(/[A-ZÀ-Ý]/);

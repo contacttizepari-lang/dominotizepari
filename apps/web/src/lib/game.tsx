@@ -18,7 +18,7 @@ export function GameProvider({ children }: { children: ReactNode }) {
     try { setMyTableId(await rpc<string | null>('my_table')); } catch { /* offline: keep last */ }
   }, [session]);
   // Every stake, refund or win changes the balance, so re-check the seat when it changes.
-  useEffect(() => { void refreshMyTable(); }, [refreshMyTable, profile?.balance]);
+  useEffect(() => { void refreshMyTable(); }, [refreshMyTable, profile?.balance, profile?.demo_balance]);
   const value = useMemo(() => ({ myTableId, refreshMyTable }), [myTableId, refreshMyTable]);
   return <GameCtx.Provider value={value}>{children}</GameCtx.Provider>;
 }
@@ -38,7 +38,7 @@ function toView(row: any, hand: { seat: number; tiles: Tile[] } | null): TableVi
   const myTurn = started && row.status === 'playing' && !row.result && row.turn === seat;
   const moves = myTurn ? legalMovesFor(tiles, chain, row.opening) : [];
   return {
-    id: row.id, size: row.size, mode: row.mode, target: row.target, stake: Number(row.stake),
+    id: row.id, size: row.size, mode: row.mode, target: row.target, stake: Number(row.stake), isDemo: !!row.is_demo,
     pot: Number(row.pot), prize: Number(row.prize ?? row.pot), seat, names: row.names ?? [],
     deadline: row.deadline ? Date.parse(row.deadline) : null,
     revealUntil: row.reveal_until ? Date.parse(row.reveal_until) : null,

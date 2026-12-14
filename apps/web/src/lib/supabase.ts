@@ -10,6 +10,8 @@ export interface Profile {
   name: string;
   phone: string | null;
   balance: number;
+  /** Practice tokens for demo tables. Never mixed with real tokens. */
+  demo_balance: number;
   role: 'player' | 'admin';
   matches_played: number;
   matches_won: number;

@@ -2,10 +2,15 @@ import { supabase } from './supabase';
 
 /** Errors raised by the SQL functions, in Haitian Creole for players. */
 const MESSAGES: Record<string, string> = {
-  insufficient_tokens: 'Ou pa gen ase token.',
+  insufficient_tokens: 'Ou pa gen ase token reyèl.',
+  insufficient_demo_tokens: 'Ou pa gen ase token demo. Peze "Rechaje token demo".',
+  demo_refill_wait: 'Ou ka rechaje token demo yon fwa chak èdtan. Eseye pita.',
+  demo_off: 'Token demo yo pa disponib pou kounye a.',
+  demo_wallet_only_for_games: 'Token demo yo sèvi sèlman pou jwe sou tab demo.',
   account_suspended: 'Kont ou sispann. Kontakte sèvis kliyan.',
   self_excluded: 'Ou mete tèt ou an poz. Ou pa ka jwe pou kounye a.',
   invalid_stake: 'Miz la pa bon.',
+  invalid_target: 'Objektif la pa bon: 1 a 15 pati, oswa 5 a 200 pwen.',
   daily_limit: 'Ou rive nan limit miz ou pou jodi a.',
   table_unavailable: 'Tab sa a pa disponib.',
   already_seated: 'Ou deja chita sou tab sa a.',
@@ -32,6 +37,25 @@ const MESSAGES: Record<string, string> = {
   invalid_limit: 'Valè a pa bon.',
   password_too_short: 'Modpas la dwe gen omwen 6 karaktè.',
   invalid_setting: 'Valè a pa bon.',
+  withdrawals_closed: 'Retrè poko louvri. Tounen pita.',
+  withdraw_too_small: 'Kantite a twò piti pou yon retrè.',
+  withdraw_too_big: 'Kantite a twò gwo pou yon sèl retrè.',
+  name_required: 'Mete non ak siyati ki sou kont MonCash / NatCash la.',
+  withdrawal_pending: 'Ou gen yon retrè k ap trete deja. Tann li fini.',
+  withdrawal_closed: 'Retrè sa a deja fèmen.',
+  withdrawal_too_recent: 'Tann 10 minit anvan ou fèmen retrè sa a alamen.',
+  withdrawal_not_found: 'Retrè a pa egziste.',
+  bazik_off: 'Peman otomatik MonCash poko louvri.',
+  bazik_unavailable: 'MonCash pa reponn kounye a. Eseye ankò nan kèk minit.',
+  not_allowed: 'Ou pa gen dwa fè sa.',
+  custom_amount_off: 'Ou pa ka chwazi kantite token pou kounye a. Chwazi yon pakè.',
+  buy_too_small: 'Kantite token sa a twò piti.',
+  buy_too_big: 'Kantite token sa a twò gwo pou yon sèl peman.',
+  setting_bool_expected: 'Valè a dwe wi oswa non.',
+  setting_number_expected: 'Mete yon nonb sèlman (egz: 5).',
+  setting_whole_number: 'Mete yon nonb antye, san vigil (egz: 5).',
+  setting_out_of_range: 'Nonb sa a twò piti oswa twò gwo pou paramèt sa a.',
+  setting_min_max: 'Minimòm lan pa ka pi gwo pase maksimòm lan.',
 };
 
 export class ApiError extends Error {}
@@ -40,6 +64,7 @@ export function friendly(message: string | undefined): string {
   const m = message ?? '';
   const code = Object.keys(MESSAGES).find(k => m.includes(k));
   if (code) return MESSAGES[code]!;
+  if (/invalid input syntax/i.test(m)) return 'Valè a pa bon: mete yon nonb sèlman.';
   if (/fetch|network/i.test(m)) return 'Pa gen koneksyon. Eseye ankò.';
   return 'Gen yon erè. Eseye ankò.';
 }
@@ -50,6 +75,35 @@ export async function rpc<T = unknown>(fn: string, args: Record<string, unknown>
   const { data, error } = await supabase.rpc(fn, args);
   if (error) throw new ApiError(friendly(error.message));
   return data as T;
+}
+
+/** Calls a Supabase Edge Function (Bazik). Errors come back in Creole, ready to show. */
+export async function callFn<T = unknown>(name: string, body: Record<string, unknown>): Promise<T> {
+  if (!navigator.onLine) throw new ApiError('Ou pa gen entènèt. Tcheke koneksyon w.');
+  const { data, error } = await supabase.functions.invoke(name, { body });
+  if (error) {
+    let code = '';
+    try {
+      const ctx = (error as { context?: Response }).context;
+      const body = await ctx?.json();
+      code = String(body?.error ?? '');
+      console.warn(`[${name}]`, ctx?.status, JSON.stringify(body));   // details for the admin (F12 → Console)
+    } catch { /* no body */ }
+    throw new ApiError(friendly(code || error.message));
+  }
+  return data as T;
+}
+
+/** Admin check before turning Bazik on: is the Edge Function deployed and are the keys right? */
+export async function pingBazik(fn: 'bazik-pay' | 'bazik-withdraw'): Promise<string | null> {
+  try {
+    const r = await callFn<{ ok: boolean; missing: string[]; bazik_auth: boolean; env: string }>(fn, { ping: true });
+    if (r.ok) return null;
+    if (r.missing?.length) return `Sekrè sa yo manke nan Supabase (Edge Functions → Secrets): ${r.missing.join(', ')}.`;
+    return 'Bazik refize kle yo (BAZIK_USER_ID / BAZIK_SECRET_KEY). Verifye yo nan dashboard Bazik la.';
+  } catch {
+    return `Edge Function "${fn}" pa reponn. Verifye ou deplwaye l nan Supabase (gade README, seksyon 5).`;
+  }
 }
 
 /** A random id kept on this phone, hashed in the database for fraud checks. */

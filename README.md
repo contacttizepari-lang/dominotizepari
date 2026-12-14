@@ -59,6 +59,8 @@ createdb tize_test
 psql tize_test -f supabase/tests/supabase_stub.sql   # fake auth schema + roles (test only)
 psql tize_test -f supabase/schema.sql
 psql tize_test -f supabase/tests/game_test.sql       # 80 matches, timer, money, admin, RLS
+psql tize_test -f supabase/tests/bazik_test.sql      # Bazik payments and withdrawals
+psql tize_test -f supabase/tests/demo_test.sql       # demo wallet and demo tables
 ```
 
 ## 4. Deploy
@@ -66,6 +68,42 @@ psql tize_test -f supabase/tests/game_test.sql       # 80 matches, timer, money,
 - **Web app**: any static host (Vercel, Netlify, Cloudflare Pages). Build: `npm run build`,
   output `apps/web/dist`. Set the two `VITE_` variables. Add a SPA fallback to `index.html`.
 - Backups: Supabase takes daily backups on paid plans; enable Point-in-Time Recovery for real money.
+
+## 5. MonCash otomatik ak retrè (Bazik)
+
+Tout bagay sa yo FÈMEN pa defo. Pa louvri yo anvan ou teste nan sandbox.
+
+1. **SQL**: kouri `supabase/patch-02-bazik.sql` nan SQL Editor (yon sèl fwa; li ka kouri ankò san danje).
+2. **Edge Functions** (Supabase Dashboard → Edge Functions → Deploy a new function → Via Editor). Kreye 3 fonksyon, kole kòd chak `index.ts`:
+   - `bazik-pay` ← `supabase/functions/bazik-pay/index.ts` (Verify JWT: ON)
+   - `bazik-withdraw` ← `supabase/functions/bazik-withdraw/index.ts` (Verify JWT: ON)
+   - `bazik-webhook` ← `supabase/functions/bazik-webhook/index.ts` (**Verify JWT: OFF**, Bazik pa gen kle Supabase; se siyati HMAC la ki pwoteje l)
+3. **Secrets** (Edge Functions → Secrets). Pa janm mete kle sa yo nan app la, nan `.env`, ni nan chat:
+   - `BAZIK_USER_ID`, `BAZIK_SECRET_KEY` (dashboard Bazik)
+   - `BAZIK_WEBHOOK_SECRET` (whsec_…)
+   - `BAZIK_ENV` = `sandbox` pou teste, `live` apre
+   - `APP_URL` = adrès app la, egz `https://tize-pari.vercel.app` (san `/` nan fen)
+4. **Webhook nan Bazik**: mete URL `https://<PROJECT>.supabase.co/functions/v1/bazik-webhook` pou evènman payment.* ak transfer.*.
+5. **Louvri** (Admin → Paramèt):
+   - `bazik_payments` = true → bouton "Peye ak MonCash" otomatik (NatCash rete manyèl).
+   - `token_htg_rate` (HTG pou 1 token lè w ap retire), `withdraw_min_tokens`, `withdraw_max_tokens`, `withdraw_fee_percent`,
+     `withdraw_auto_daily_htg` (retrè otomatik si total 24 è jwè a ≤ montan sa a; 0 = admin apwouve tout), epi `withdrawals_open` = true.
+6. Admin → **Retrè**: apwouve/voye, refize (token yo retounen), Tcheke yon retrè "sending", fèmen l alamen apre ou verifye nan Bazik.
+
+Garanti: token yo kredite yon sèl fwa pou chak peman (webhook la verifye siyati a epi re-tcheke lòd la nan Bazik); token yo bloke lè jwè a mande retrè, epi yo retounen yon sèl fwa si li pa pase; yon retrè pa ka voye 2 fwa.
+Tès: `supabase/tests/bazik_test.sql` (menm jan ak game_test.sql).
+
+## 6. Panèl admin (nouvo)
+
+Kouri `supabase/patch-03-admin-stats.sql` nan SQL Editor pou chif ak grafik Apèsi yo parèt. Fonksyon sa yo LI done sèlman. San li, panèl la mache, men chif yo montre "—".
+
+## 7. Paramèt admin (patch-04)
+
+Kouri `supabase/patch-04-settings.sql` nan SQL Editor (apre patch-02 ak patch-03). Li fè chak paramèt aksepte "5%", "2,5", elatriye, li bay mesaj erè klè, epi yon move valè pa janm ka bloke jwèt la. Chanjman yo aplike touswit sou sèvè a. turn_seconds, reveal_seconds, two_player_draw ak kabes_same_ends aplike sou nouvo tab yo; rake_percent aplike sou match ki kòmanse apre.
+
+## 8. Token demo ak token reyèl (patch-06)
+
+Kouri `supabase/patch-06-demo.sql` nan SQL Editor (apre patch-05). Chak jwè gen 2 bous apa: **token reyèl** (`balance`, sa li achte, mize, genyen, retire) ak **token demo** (`demo_balance`, pou pratike). Yon tab demo (`game_tables.is_demo`) pran ak peye token demo sèlman: pa gen komisyon, match yo pa konte nan estatistik ak Top 10, epi token demo pa janm ka retire, achte, ajiste oswa melanje ak token reyèl. Chak nouvo kont resevwa `demo_bonus` token demo; jwè yo ka rechaje jiska kantite sa a yon fwa chak èdtan (`demo_refill`). Jwè ki te deja la yo resevwa token demo yo lè patch la kouri. Paramèt `demo_mode` pa sèvi ankò.
 
 ## Security model
 
@@ -83,5 +121,7 @@ psql tize_test -f supabase/tests/game_test.sql       # 80 matches, timer, money,
 
 ```sql
 select p.id from public.profiles p left join public.ledger l on l.user_id = p.id
-group by p.id, p.balance having p.balance <> coalesce(sum(l.delta), 0);
+group by p.id, p.balance, p.demo_balance
+having p.balance <> coalesce(sum(l.delta) filter (where l.wallet = 'real'), 0)
+    or p.demo_balance <> coalesce(sum(l.delta) filter (where l.wallet = 'demo'), 0);
 ```

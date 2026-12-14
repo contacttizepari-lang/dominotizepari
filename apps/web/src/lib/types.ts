@@ -6,6 +6,8 @@ export interface TableView {
   mode: 'pati' | 'pwen';
   target: number;
   stake: number;
+  /** Demo table: stakes and prizes are demo tokens. */
+  isDemo: boolean;
   pot: number;
   prize: number;
   /** Your seat, or -1 when you are not seated. */
@@ -34,5 +36,5 @@ export interface TableView {
 }
 
 export interface LobbyTable {
-  id: string; size: number; mode: 'pati' | 'pwen'; target: number; stake: number; names: (string | null)[];
+  id: string; size: number; mode: 'pati' | 'pwen'; target: number; stake: number; names: (string | null)[]; is_demo?: boolean;
 }

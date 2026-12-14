@@ -143,8 +143,17 @@ describe('match modes', () => {
     expect(p.scores[0]).toBe(1);
   });
   it('rejects invalid targets', () => {
-    expect(() => new Match({ players: 2, mode: 'pati', target: 4, rng })).toThrow();
-    expect(() => new Match({ players: 2, mode: 'pwen', target: 15, rng })).toThrow();
+    expect(() => new Match({ players: 2, mode: 'pati', target: 0, rng })).toThrow();
+    expect(() => new Match({ players: 2, mode: 'pati', target: 16, rng })).toThrow();
+    expect(() => new Match({ players: 2, mode: 'pati', target: 2.5, rng })).toThrow();
+    expect(() => new Match({ players: 2, mode: 'pwen', target: 4, rng })).toThrow();
+    expect(() => new Match({ players: 2, mode: 'pwen', target: 201, rng })).toThrow();
+  });
+  it('accepts custom targets inside the limits', () => {
+    expect(() => new Match({ players: 2, mode: 'pati', target: 4, rng })).not.toThrow();
+    expect(() => new Match({ players: 4, mode: 'pati', target: 15, rng })).not.toThrow();
+    expect(() => new Match({ players: 2, mode: 'pwen', target: 15, rng })).not.toThrow();
+    expect(() => new Match({ players: 2, mode: 'pwen', target: 200, rng })).not.toThrow();
   });
 });
 

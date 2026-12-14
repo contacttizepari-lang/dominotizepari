@@ -6,6 +6,8 @@ insert into auth.users(id, email, raw_user_meta_data) values
  ('00000000-0000-0000-0000-00000000000b', 'b@x.ht', '{"name":"Bob","adult":true}'),
  ('00000000-0000-0000-0000-00000000000c', 'c@x.ht', '{"name":"Cel","adult":true}'),
  ('00000000-0000-0000-0000-00000000000d', 'd@x.ht', '{"name":"Dan","adult":true}');
+-- Real tokens for the test players (demo tokens are a separate wallet since patch-06).
+select public._ledger_move(id, 1000 - balance, 'adjust', 'test', null, null, 'test funding', null) from public.profiles where balance < 1000;
 do $$ begin
   insert into auth.users(email, raw_user_meta_data) values ('k@x.ht', '{"name":"Kid","adult":false}');
   raise exception 'FAIL minor accepted';
@@ -30,7 +32,7 @@ begin
   for k in 1 .. 80 loop
     sz := case when k % 2 = 0 then 2 else 4 end;
     md := case when k % 4 < 2 then 'pati' else 'pwen' end;
-    tg := case when md = 'pati' then (array[1,2,3,5])[1 + k % 4] else (array[10,20,30])[1 + k % 3] end;
+    tg := case when md = 'pati' then (array[1,2,4,6])[1 + k % 4] else (array[5,15,30])[1 + k % 3] end;  -- custom targets too
     perform pg_temp.as_user(users[1]);
     tid := public.table_create(sz, md, tg, 10);
     for i in 2 .. sz loop perform pg_temp.as_user(users[i]); perform public.table_join(tid); end loop;
@@ -78,6 +80,7 @@ begin
   select sum(balance) into total from public.profiles;
   if total <> 4000 then raise exception 'FAIL tokens not conserved: %', total; end if;
   if exists (select 1 from public.profiles p left join public.ledger l on l.user_id = p.id
+             and l.wallet = 'real'
              group by p.id, p.balance having p.balance <> coalesce(sum(l.delta), 0)) then raise exception 'FAIL ledger mismatch'; end if;
   if (select sum(matches_won) from public.profiles) <> 80 then raise exception 'FAIL wins count'; end if;
   raise notice '80 matches OK, finishes seen: %', (select array_agg(distinct f) from unnest(finishes) f);
@@ -234,3 +237,31 @@ do $$ begin
   raise notice 'anon checks OK';
 end $$;
 reset role;
+
+-- Custom targets: inside the limits accepted, outside refused.
+update public.settings set value = 'true' where key = 'demo_mode';
+insert into auth.users(id, email, raw_user_meta_data) values ('00000000-0000-0000-0000-0000000000e1', 'e1@x.ht', '{"name":"Eva","adult":true}');
+-- Real tokens for the test players (demo tokens are a separate wallet since patch-06).
+select public._ledger_move(id, 1000 - balance, 'adjust', 'test', null, null, 'test funding', null) from public.profiles where balance < 1000;
+
+do $$ declare tid uuid; v int; begin
+  perform set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-0000000000e1', false);
+  foreach v in array array[0, 16, -1] loop
+    begin perform public.table_create(2, 'pati', v, 10); raise exception 'FAIL pati target % accepted', v;
+    exception when others then if sqlerrm like 'FAIL%' then raise; end if; end;
+  end loop;
+  foreach v in array array[4, 201] loop
+    begin perform public.table_create(2, 'pwen', v, 10); raise exception 'FAIL pwen target % accepted', v;
+    exception when others then if sqlerrm like 'FAIL%' then raise; end if; end;
+  end loop;
+  begin perform public.table_create(2, 'pati', null, 10); raise exception 'FAIL null target accepted';
+  exception when others then if sqlerrm like 'FAIL%' then raise; end if; end;
+  begin insert into public.game_tables(created_by, size, mode, target, stake, names) values ('00000000-0000-0000-0000-00000000000a', 2, 'pati', 40, 10, '{null,null}');
+    raise exception 'FAIL constraint missing';
+  exception when others then if sqlerrm like 'FAIL%' then raise; end if; end;
+  tid := public.table_create(2, 'pati', 15, 10);
+  perform public.table_leave(tid);
+  tid := public.table_create(2, 'pwen', 200, 10);
+  perform public.table_leave(tid);
+  raise notice 'custom target checks OK';
+end $$;

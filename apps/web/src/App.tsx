@@ -2,6 +2,7 @@ import { lazy, Suspense, type ReactNode } from 'react';
 import { Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import { useSession } from './lib/session';
 import { InstallPrompt, OfflineBanner, Page, Spinner } from './components/ui';
+import { AppFrame } from './components/frame';
 import Landing from './pages/Landing';
 import { Login, Signup } from './pages/Auth';
 import Home from './pages/Home';
@@ -13,6 +14,7 @@ const Buy = lazy(() => import('./pages/Buy'));
 const Stats = lazy(() => import('./pages/Stats'));
 const Top10 = lazy(() => import('./pages/Top10'));
 const History = lazy(() => import('./pages/History'));
+const Withdraw = lazy(() => import('./pages/Withdraw'));
 const Rules = lazy(() => import('./pages/Rules'));
 const Admin = lazy(() => import('./pages/Admin'));
 
@@ -26,6 +28,8 @@ function Private({ children }: { children: ReactNode }) {
 
 export default function App() {
   const p = (el: ReactNode) => <Private>{el}</Private>;
+  // Laptop: these screens get the side menu and top bar.
+  const f = (el: ReactNode) => <Private><AppFrame>{el}</AppFrame></Private>;
   return (
     <>
       <OfflineBanner />
@@ -35,13 +39,14 @@ export default function App() {
           <Route path="/kont" element={<Signup />} />
           <Route path="/konekte" element={<Login />} />
           <Route path="/reg" element={<Rules />} />
-          <Route path="/akey" element={p(<Home />)} />
-          <Route path="/achte" element={p(<Buy />)} />
-          <Route path="/jwe" element={p(<Lobby />)} />
+          <Route path="/akey" element={f(<Home />)} />
+          <Route path="/achte" element={f(<Buy />)} />
+          <Route path="/retre" element={f(<Withdraw />)} />
+          <Route path="/jwe" element={f(<Lobby />)} />
           <Route path="/tab/:id" element={p(<TablePage />)} />
-          <Route path="/pwofil" element={p(<Stats />)} />
-          <Route path="/top10" element={p(<Top10 />)} />
-          <Route path="/istwa" element={p(<History />)} />
+          <Route path="/pwofil" element={f(<Stats />)} />
+          <Route path="/top10" element={f(<Top10 />)} />
+          <Route path="/istwa" element={f(<History />)} />
           <Route path="/admin" element={p(<Admin />)} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>

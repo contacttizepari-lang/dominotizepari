@@ -32,7 +32,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
 
   const refresh = useCallback(async () => {
     const { data } = await supabase.from('profiles').select('*').maybeSingle();
-    setProfile(data ? ({ ...data, balance: Number(data.balance) } as Profile) : null);
+    setProfile(data ? ({ ...data, balance: Number(data.balance), demo_balance: Number(data.demo_balance ?? 0) } as Profile) : null);
   }, []);
 
   useEffect(() => {

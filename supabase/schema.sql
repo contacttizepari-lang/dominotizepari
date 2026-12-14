@@ -231,8 +231,13 @@ create table if not exists public.game_tables (
   created_at      timestamptz not null default now(),
   started_at      timestamptz,
   ended_at        timestamptz,
-  check ((mode = 'pati' and target in (1,2,3,5)) or (mode = 'pwen' and target in (10,20,30,50,100)))
+  constraint game_tables_target_check check ((mode = 'pati' and target between 1 and 15) or (mode = 'pwen' and target between 5 and 200))
 );
+-- Custom targets (pati 1-15, pwen 5-200). Replaces the old fixed list on databases created before.
+alter table public.game_tables drop constraint if exists game_tables_check;
+alter table public.game_tables drop constraint if exists game_tables_target_check;
+alter table public.game_tables add constraint game_tables_target_check
+  check ((mode = 'pati' and target between 1 and 15) or (mode = 'pwen' and target between 5 and 200));
 create index if not exists game_tables_status_idx on public.game_tables (status, created_at desc);
 
 create table if not exists public.table_seats (
@@ -610,7 +615,7 @@ returns uuid language plpgsql security definer set search_path = public as $$
 declare v_id uuid;
 begin
   if p_size not in (2, 4) then raise exception 'invalid_size'; end if;
-  if not ((p_mode = 'pati' and p_target in (1,2,3,5)) or (p_mode = 'pwen' and p_target in (10,20,30,50,100))) then
+  if p_target is null or not ((p_mode = 'pati' and p_target between 1 and 15) or (p_mode = 'pwen' and p_target between 5 and 200)) then
     raise exception 'invalid_target';
   end if;
   insert into public.game_tables(created_by, size, mode, target, stake, rematch_of, names,
@@ -1203,3 +1208,911 @@ create trigger on_auth_user_created after insert on auth.users for each row exec
 --   select p.id from public.profiles p left join public.ledger l on l.user_id = p.id
 --   group by p.id, p.balance having p.balance <> coalesce(sum(l.delta), 0);
 -- ---------------------------------------------------------------------------
+
+-- =============================================================================
+-- Included from patch-02-bazik.sql (fresh installs get everything from this file).
+-- =============================================================================
+-- =============================================================================
+-- Tize Pari patch 02: Bazik (MonCash / NatCash) for token purchases and withdrawals.
+-- Run once in the Supabase SQL Editor AFTER schema.sql (and patch 01). Safe to run again.
+-- Changes no existing data. Everything stays OFF until an admin turns it on in /admin.
+--
+-- Money rules:
+--   * Tokens are credited only when the Edge Function "bazik-webhook" receives a payment
+--     webhook with a valid HMAC signature, and only once per payment (row lock + unique index).
+--   * A withdrawal debits the tokens first (hold). If Bazik refuses or the admin rejects it,
+--     the tokens go back exactly once. A withdrawal is never sent twice (status claim).
+--   * The bz_* functions can only be called with the service_role key, i.e. from Edge Functions.
+-- =============================================================================
+
+-- Settings (all OFF / empty by default)
+insert into public.settings(key, value) values
+  ('bazik_payments',         'false'),  -- "Peye ak MonCash" through Bazik
+  ('withdrawals_open',       'false'),  -- players may request withdrawals
+  ('token_htg_rate',         '0'),      -- HTG paid per token on withdrawal; 0 = withdrawals closed
+  ('withdraw_min_tokens',    '100'),
+  ('withdraw_max_tokens',    '20000'),
+  ('withdraw_fee_percent',   '0'),      -- fee kept by the platform on each withdrawal
+  ('withdraw_auto_daily_htg','5000')    -- per player per day: up to this amount goes out without an admin; 0 = admin approves all
+on conflict (key) do nothing;
+
+-- Payments: Bazik columns
+alter table public.payments add column if not exists gateway text not null default 'manual';
+alter table public.payments add column if not exists provider_order text;
+alter table public.payments add column if not exists checkout_url text;
+create unique index if not exists payments_provider_order_once on public.payments (provider_order) where provider_order is not null;
+
+-- Withdrawals
+do $$ begin create type public.withdrawal_status as enum ('review','approved','sending','sent','failed','rejected');
+exception when duplicate_object then null; end $$;
+
+create table if not exists public.withdrawals (
+  id             uuid primary key default gen_random_uuid(),
+  user_id        uuid not null references public.profiles(id),
+  tokens         bigint not null check (tokens > 0),
+  amount_htg     numeric(12,2) not null check (amount_htg > 0 and amount_htg <= 75000),
+  fee_htg        numeric(12,2) not null default 0 check (fee_htg >= 0),
+  provider       public.payment_provider not null,
+  phone          text not null,
+  first_name     text not null,
+  last_name      text not null,
+  status         public.withdrawal_status not null,
+  reference      text not null unique,
+  provider_txn   text unique,
+  failure_reason text,
+  decided_by     uuid references public.profiles(id),
+  decided_at     timestamptz,
+  sent_at        timestamptz,
+  created_at     timestamptz not null default now(),
+  updated_at     timestamptz not null default now()
+);
+create index if not exists withdrawals_user_idx on public.withdrawals (user_id, created_at desc);
+create index if not exists withdrawals_status_idx on public.withdrawals (status, created_at);
+-- A withdrawal refund can be written only once.
+create unique index if not exists ledger_withdrawal_refund_once on public.ledger (ref) where kind = 'refund' and note = 'withdrawal_refund';
+
+create table if not exists public.withdrawal_events (
+  id            bigint generated always as identity primary key,
+  withdrawal_id uuid references public.withdrawals(id),
+  kind          text not null,
+  data          jsonb,
+  created_at    timestamptz not null default now()
+);
+drop trigger if exists withdrawal_events_append_only on public.withdrawal_events;
+create trigger withdrawal_events_append_only before update or delete on public.withdrawal_events for each row execute function public.forbid_change();
+
+-- Every webhook received (idempotency + audit). Service role only.
+create table if not exists public.webhook_events (
+  event_id    text primary key,
+  env         text,
+  type        text,
+  payload     jsonb not null,
+  outcome     text,
+  received_at timestamptz not null default now()
+);
+
+alter table public.withdrawals enable row level security;
+alter table public.withdrawal_events enable row level security;
+alter table public.webhook_events enable row level security;
+drop policy if exists withdrawals_select_own on public.withdrawals;
+create policy withdrawals_select_own on public.withdrawals for select to authenticated using (user_id = auth.uid());
+revoke all on public.withdrawals, public.withdrawal_events, public.webhook_events from anon, authenticated;
+grant select on public.withdrawals to authenticated;
+
+-- ---------------------------------------------------------------------------
+-- Player side
+-- ---------------------------------------------------------------------------
+create or replace function public.shop_info()
+returns jsonb language sql stable security definer set search_path = public as $$
+  select jsonb_build_object(
+    'bazik_payments', public.setting_bool('bazik_payments', false),
+    'withdrawals_open', public.setting_bool('withdrawals_open', false) and coalesce((select (value #>> '{}')::numeric from public.settings where key = 'token_htg_rate'), 0) > 0,
+    'token_htg_rate', coalesce((select (value #>> '{}')::numeric from public.settings where key = 'token_htg_rate'), 0),
+    'withdraw_min_tokens', public.setting_int('withdraw_min_tokens', 100),
+    'withdraw_max_tokens', public.setting_int('withdraw_max_tokens', 20000),
+    'withdraw_fee_percent', coalesce((select (value #>> '{}')::numeric from public.settings where key = 'withdraw_fee_percent'), 0));
+$$;
+
+create or replace function public._norm_phone(p text)
+returns text language plpgsql immutable as $$
+declare v text := regexp_replace(coalesce(p, ''), '[^0-9]', '', 'g');
+begin
+  if length(v) = 11 and v like '509%' then v := substr(v, 4); end if;
+  if v !~ '^[0-9]{8}$' then raise exception 'invalid_phone'; end if;
+  return v;   -- 8 digits
+end $$;
+
+create or replace function public.withdrawal_request(p_tokens bigint, p_provider public.payment_provider, p_phone text, p_first text, p_last text)
+returns jsonb language plpgsql security definer set search_path = public as $$
+declare
+  p public.profiles; v_rate numeric; v_fee_pct numeric; v_gross numeric; v_fee numeric; v_amount numeric;
+  v_phone text; v_first text := trim(coalesce(p_first, '')); v_last text := trim(coalesce(p_last, ''));
+  v_today numeric; v_auto numeric; v_status public.withdrawal_status; v_id uuid := gen_random_uuid(); v_ref text;
+begin
+  select * into p from public.profiles where id = auth.uid() for update;
+  if not found then raise exception 'not_authenticated'; end if;
+  if p.suspended then raise exception 'account_suspended'; end if;
+  v_rate := coalesce((select (value #>> '{}')::numeric from public.settings where key = 'token_htg_rate'), 0);
+  if not public.setting_bool('withdrawals_open', false) or v_rate <= 0 then raise exception 'withdrawals_closed'; end if;
+  if p_tokens is null or p_tokens < public.setting_int('withdraw_min_tokens', 100) then raise exception 'withdraw_too_small'; end if;
+  if p_tokens > public.setting_int('withdraw_max_tokens', 20000) then raise exception 'withdraw_too_big'; end if;
+  if char_length(v_first) not between 1 and 40 or char_length(v_last) not between 1 and 40 then raise exception 'name_required'; end if;
+  v_phone := public._norm_phone(p_phone);
+  if exists (select 1 from public.withdrawals where user_id = p.id and status in ('review','approved','sending')) then
+    raise exception 'withdrawal_pending';
+  end if;
+  v_fee_pct := coalesce((select (value #>> '{}')::numeric from public.settings where key = 'withdraw_fee_percent'), 0);
+  v_gross := round(p_tokens * v_rate, 2);
+  v_fee := round(v_gross * greatest(0, least(v_fee_pct, 50)) / 100, 2);
+  v_amount := v_gross - v_fee;
+  if v_amount <= 0 then raise exception 'withdraw_too_small'; end if;
+  if v_amount > 75000 then raise exception 'withdraw_too_big'; end if;   -- MonCash limit per transaction
+  -- Auto-send if today's total (with this one) stays under the daily auto limit.
+  v_auto := public.setting_int('withdraw_auto_daily_htg', 0);
+  select coalesce(sum(amount_htg), 0) into v_today from public.withdrawals
+    where user_id = p.id and created_at > now() - interval '24 hours' and status not in ('failed','rejected');
+  v_status := case when v_auto > 0 and v_today + v_amount <= v_auto then 'approved' else 'review' end;
+  v_ref := 'TZW-' || upper(substr(replace(v_id::text, '-', ''), 1, 16));
+  -- Hold the tokens now (fails with insufficient_tokens if the balance is too low).
+  perform public._ledger_move(p.id, -p_tokens, 'withdrawal', v_ref, null, null, 'withdrawal', p.id);
+  insert into public.withdrawals(id, user_id, tokens, amount_htg, fee_htg, provider, phone, first_name, last_name, status, reference)
+    values (v_id, p.id, p_tokens, v_amount, v_fee, p_provider, v_phone, v_first, v_last, v_status, v_ref);
+  insert into public.withdrawal_events(withdrawal_id, kind, data) values (v_id, 'requested', jsonb_build_object('status', v_status));
+  return jsonb_build_object('id', v_id, 'status', v_status, 'amount_htg', v_amount, 'fee_htg', v_fee, 'reference', v_ref);
+end $$;
+
+-- Ends a withdrawal that did not go out: gives the tokens back exactly once.
+create or replace function public._withdrawal_fail(p_id uuid, p_status public.withdrawal_status, p_reason text, p_actor uuid)
+returns boolean language plpgsql security definer set search_path = public as $$
+declare w public.withdrawals;
+begin
+  select * into w from public.withdrawals where id = p_id for update;
+  if not found then raise exception 'withdrawal_not_found'; end if;
+  if w.status not in ('review','approved','sending') then return false; end if;   -- already final
+  update public.withdrawals set status = p_status, failure_reason = left(p_reason, 300), decided_by = coalesce(p_actor, decided_by),
+    decided_at = now(), updated_at = now() where id = p_id;
+  perform public._ledger_move(w.user_id, w.tokens, 'refund', w.reference, null, null, 'withdrawal_refund', p_actor);
+  insert into public.withdrawal_events(withdrawal_id, kind, data) values (p_id, p_status::text, jsonb_build_object('reason', p_reason));
+  return true;
+end $$;
+
+-- ---------------------------------------------------------------------------
+-- Admin side (role admin + aal2)
+-- ---------------------------------------------------------------------------
+create or replace function public.admin_withdrawals(p_status public.withdrawal_status default null)
+returns setof jsonb language plpgsql stable security definer set search_path = public as $$
+begin
+  perform public._require_admin();
+  return query select to_jsonb(x) from (
+    select w.*, p.name, p.balance from public.withdrawals w join public.profiles p on p.id = w.user_id
+    where (p_status is null and w.status in ('review','approved','sending')) or w.status = p_status
+    order by w.created_at limit 200) x;
+end $$;
+
+create or replace function public.admin_withdrawal_approve(p_id uuid)
+returns void language plpgsql security definer set search_path = public as $$
+declare v_admin uuid := public._require_admin();
+begin
+  update public.withdrawals set status = 'approved', decided_by = v_admin, decided_at = now(), updated_at = now()
+    where id = p_id and status = 'review';
+  if not found then raise exception 'withdrawal_closed'; end if;
+  insert into public.withdrawal_events(withdrawal_id, kind, data) values (p_id, 'approved', jsonb_build_object('by', v_admin));
+  perform public._audit('withdrawal_approve', p_id::text, null);
+end $$;
+
+create or replace function public.admin_withdrawal_reject(p_id uuid, p_reason text)
+returns void language plpgsql security definer set search_path = public as $$
+declare v_admin uuid := public._require_admin();
+begin
+  if char_length(trim(coalesce(p_reason, ''))) < 3 then raise exception 'reason_required'; end if;
+  if (select status from public.withdrawals where id = p_id) not in ('review','approved') then raise exception 'withdrawal_closed'; end if;
+  perform public._withdrawal_fail(p_id, 'rejected', trim(p_reason), v_admin);
+  perform public._audit('withdrawal_reject', p_id::text, jsonb_build_object('reason', p_reason));
+end $$;
+
+-- For a transfer stuck in "sending" (no webhook): after checking the Bazik dashboard,
+-- the admin marks it sent or failed (failed gives the tokens back).
+create or replace function public.admin_withdrawal_resolve(p_id uuid, p_sent boolean, p_note text)
+returns void language plpgsql security definer set search_path = public as $$
+declare v_admin uuid := public._require_admin(); w public.withdrawals;
+begin
+  if char_length(trim(coalesce(p_note, ''))) < 3 then raise exception 'reason_required'; end if;
+  select * into w from public.withdrawals where id = p_id for update;
+  if not found or w.status <> 'sending' then raise exception 'withdrawal_closed'; end if;
+  if w.updated_at > now() - interval '10 minutes' then raise exception 'withdrawal_too_recent'; end if;
+  if p_sent then
+    update public.withdrawals set status = 'sent', sent_at = now(), decided_by = v_admin, decided_at = now(), updated_at = now() where id = p_id;
+    insert into public.withdrawal_events(withdrawal_id, kind, data) values (p_id, 'sent_manual', jsonb_build_object('by', v_admin, 'note', p_note));
+  else
+    perform public._withdrawal_fail(p_id, 'failed', 'Admin: ' || trim(p_note), v_admin);
+  end if;
+  perform public._audit('withdrawal_resolve', p_id::text, jsonb_build_object('sent', p_sent, 'note', p_note));
+end $$;
+
+-- Settings: same as before plus the Bazik / withdrawal keys.
+create or replace function public.admin_set_setting(p_key text, p_value jsonb)
+returns void language plpgsql security definer set search_path = public as $$
+declare v numeric;
+begin
+  perform public._require_admin();
+  if p_key not in ('rake_percent','demo_mode','demo_bonus','min_stake','max_stake','sales_open','turn_seconds',
+                   'reveal_seconds','two_player_draw','kabes_same_ends','admin_require_mfa','moncash_number','natcash_number',
+                   'bazik_payments','withdrawals_open','token_htg_rate','withdraw_min_tokens','withdraw_max_tokens',
+                   'withdraw_fee_percent','withdraw_auto_daily_htg') then
+    raise exception 'invalid_setting';
+  end if;
+  if p_key = 'rake_percent' and ((p_value #>> '{}')::int not between 0 and 50) then raise exception 'invalid_setting'; end if;
+  if p_key in ('turn_seconds') and ((p_value #>> '{}')::int not between 15 and 120) then raise exception 'invalid_setting'; end if;
+  if p_key in ('bazik_payments','withdrawals_open') and jsonb_typeof(p_value) <> 'boolean' then raise exception 'invalid_setting'; end if;
+  if p_key in ('token_htg_rate','withdraw_min_tokens','withdraw_max_tokens','withdraw_fee_percent','withdraw_auto_daily_htg') then
+    v := (p_value #>> '{}')::numeric;
+    if v is null or v < 0 then raise exception 'invalid_setting'; end if;
+    if p_key = 'withdraw_fee_percent' and v > 50 then raise exception 'invalid_setting'; end if;
+    if p_key in ('withdraw_min_tokens','withdraw_max_tokens') and v < 1 then raise exception 'invalid_setting'; end if;
+  end if;
+  update public.settings set value = p_value, updated_at = now() where key = p_key;
+  perform public._audit('setting', p_key, jsonb_build_object('value', p_value));
+end $$;
+
+-- ---------------------------------------------------------------------------
+-- Edge Functions only (service_role)
+-- ---------------------------------------------------------------------------
+create or replace function public.bz_config()
+returns jsonb language sql stable security definer set search_path = public as $$
+  select jsonb_build_object('bazik_payments', public.setting_bool('bazik_payments', false));
+$$;
+
+-- Records the Bazik order of a payment the player just created with payment_create.
+create or replace function public.bz_payment_attach(p_payment uuid, p_user uuid, p_order text, p_url text, p_raw jsonb)
+returns void language plpgsql security definer set search_path = public as $$
+begin
+  update public.payments set gateway = 'bazik', provider_order = p_order, checkout_url = p_url, raw = p_raw
+    where id = p_payment and user_id = p_user and status = 'pending' and provider_order is null;
+  if not found then raise exception 'payment_not_found'; end if;
+  insert into public.payment_events(payment_id, kind, data) values (p_payment, 'bazik_order', jsonb_build_object('order', p_order));
+end $$;
+
+-- Webhook result for a payment. Credits the tokens once. Returns what happened.
+create or replace function public.bz_payment_settle(p_payment uuid, p_order text, p_txn text, p_amount numeric, p_success boolean, p_raw jsonb)
+returns text language plpgsql security definer set search_path = public as $$
+declare pay public.payments;
+begin
+  select * into pay from public.payments where id = p_payment for update;
+  if not found then return 'unknown_payment'; end if;
+  if pay.gateway <> 'bazik' then return 'not_bazik'; end if;
+  if pay.status = 'confirmed' then return 'already_confirmed'; end if;
+  if pay.status not in ('pending','submitted','failed') then return 'closed'; end if;
+  if pay.provider_order is not null and p_order is not null and pay.provider_order <> p_order then
+    insert into public.payment_events(payment_id, kind, data) values (p_payment, 'order_mismatch', p_raw);
+    return 'order_mismatch';
+  end if;
+  if not p_success then
+    update public.payments set status = 'failed', raw = p_raw where id = p_payment;
+    insert into public.payment_events(payment_id, kind, data) values (p_payment, 'bazik_failed', p_raw);
+    return 'failed';
+  end if;
+  if p_amount is null or p_amount < pay.price_htg then
+    insert into public.payment_events(payment_id, kind, data) values (p_payment, 'amount_mismatch', p_raw);
+    return 'amount_mismatch';
+  end if;
+  update public.payments set status = 'confirmed', provider_ref = coalesce(p_txn, p_order), decided_at = now(), raw = p_raw
+    where id = p_payment;
+  perform public._ledger_move(pay.user_id, pay.tokens, 'purchase', coalesce(p_txn, p_order), null, p_payment, 'moncash', null);
+  insert into public.payment_events(payment_id, kind, data) values (p_payment, 'bazik_confirmed', p_raw);
+  return 'confirmed';
+end $$;
+
+-- Takes an approved withdrawal for sending (only one caller can win). Returns the row, or null.
+create or replace function public.bz_withdrawal_claim(p_id uuid)
+returns jsonb language plpgsql security definer set search_path = public as $$
+declare w public.withdrawals;
+begin
+  update public.withdrawals set status = 'sending', updated_at = now() where id = p_id and status = 'approved' returning * into w;
+  if not found then return null; end if;
+  insert into public.withdrawal_events(withdrawal_id, kind) values (p_id, 'sending');
+  return to_jsonb(w);
+end $$;
+
+create or replace function public.bz_withdrawal_txn(p_id uuid, p_txn text, p_raw jsonb)
+returns void language plpgsql security definer set search_path = public as $$
+begin
+  update public.withdrawals set provider_txn = coalesce(provider_txn, p_txn), updated_at = now() where id = p_id;
+  insert into public.withdrawal_events(withdrawal_id, kind, data) values (p_id, 'bazik_accepted', p_raw);
+end $$;
+
+-- Final result from Bazik (webhook, status check, or a clear refusal when sending).
+create or replace function public.bz_withdrawal_result(p_reference text, p_txn text, p_success boolean, p_reason text, p_raw jsonb)
+returns text language plpgsql security definer set search_path = public as $$
+declare w public.withdrawals;
+begin
+  select * into w from public.withdrawals where reference = p_reference for update;
+  if not found then return 'unknown_withdrawal'; end if;
+  if w.status in ('sent','failed','rejected') then return 'already_final'; end if;
+  if w.status <> 'sending' then return 'not_sending'; end if;
+  if p_success then
+    update public.withdrawals set status = 'sent', sent_at = now(), provider_txn = coalesce(provider_txn, p_txn), updated_at = now()
+      where id = w.id;
+    insert into public.withdrawal_events(withdrawal_id, kind, data) values (w.id, 'sent', p_raw);
+    return 'sent';
+  end if;
+  perform public._withdrawal_fail(w.id, 'failed', coalesce(p_reason, 'Bazik refused the transfer'), null);
+  return 'failed';
+end $$;
+
+create or replace function public.bz_webhook_log(p_event text, p_env text, p_type text, p_payload jsonb)
+returns boolean language plpgsql security definer set search_path = public as $$
+begin
+  insert into public.webhook_events(event_id, env, type, payload) values (p_event, p_env, p_type, p_payload);
+  return true;
+exception when unique_violation then return false;   -- duplicate delivery
+end $$;
+
+create or replace function public.bz_webhook_outcome(p_event text, p_outcome text)
+returns void language sql security definer set search_path = public as $$
+  update public.webhook_events set outcome = p_outcome where event_id = p_event;
+$$;
+
+-- Who may call what
+revoke execute on function
+  public.shop_info(), public._norm_phone(text),
+  public.withdrawal_request(bigint, public.payment_provider, text, text, text),
+  public._withdrawal_fail(uuid, public.withdrawal_status, text, uuid),
+  public.admin_withdrawals(public.withdrawal_status), public.admin_withdrawal_approve(uuid),
+  public.admin_withdrawal_reject(uuid, text), public.admin_withdrawal_resolve(uuid, boolean, text),
+  public.admin_set_setting(text, jsonb),
+  public.bz_config(), public.bz_payment_attach(uuid, uuid, text, text, jsonb),
+  public.bz_payment_settle(uuid, text, text, numeric, boolean, jsonb), public.bz_withdrawal_claim(uuid),
+  public.bz_withdrawal_txn(uuid, text, jsonb), public.bz_withdrawal_result(text, text, boolean, text, jsonb),
+  public.bz_webhook_log(text, text, text, jsonb), public.bz_webhook_outcome(text, text)
+from public, anon, authenticated;
+grant execute on function
+  public.shop_info(), public.withdrawal_request(bigint, public.payment_provider, text, text, text),
+  public.admin_withdrawals(public.withdrawal_status), public.admin_withdrawal_approve(uuid),
+  public.admin_withdrawal_reject(uuid, text), public.admin_withdrawal_resolve(uuid, boolean, text),
+  public.admin_set_setting(text, jsonb)
+to authenticated;
+grant execute on function
+  public.bz_config(), public.bz_payment_attach(uuid, uuid, text, text, jsonb),
+  public.bz_payment_settle(uuid, text, text, numeric, boolean, jsonb), public.bz_withdrawal_claim(uuid),
+  public.bz_withdrawal_txn(uuid, text, jsonb), public.bz_withdrawal_result(text, text, boolean, text, jsonb),
+  public.bz_webhook_log(text, text, text, jsonb), public.bz_webhook_outcome(text, text)
+to service_role;
+
+-- Live status of your own withdrawals.
+do $$ begin
+  alter publication supabase_realtime add table public.withdrawals;
+exception when duplicate_object then null; when undefined_object then null;
+end $$;
+
+-- ===== patch-03-admin-stats.sql (included here for fresh installs) =====
+-- Patch 03: numbers for the new admin dashboard (Apèsi + Retrè screens).
+-- READ ONLY: these two functions only read data. They change no table, balance, game or payment rule.
+-- Run once in the Supabase SQL Editor after patch-02. Safe to run again.
+
+-- Totals and a day-by-day series of deposits (confirmed payments) and withdrawals (sent), in HTG.
+create or replace function public.admin_overview(p_days int default 14)
+returns jsonb language plpgsql stable security definer set search_path = public as $$
+declare
+  d int := greatest(1, least(coalesce(p_days, 14), 90));
+  t0 timestamptz := date_trunc('day', now());
+  r jsonb;
+begin
+  perform public._require_admin();
+  select jsonb_build_object(
+    'days', d,
+    'deposits', (select coalesce(sum(price_htg), 0) from public.payments where status = 'confirmed' and coalesce(decided_at, created_at) >= t0 - (d - 1) * interval '1 day'),
+    'deposits_prev', (select coalesce(sum(price_htg), 0) from public.payments where status = 'confirmed'
+                        and coalesce(decided_at, created_at) >= t0 - (2 * d - 1) * interval '1 day' and coalesce(decided_at, created_at) < t0 - (d - 1) * interval '1 day'),
+    'deposits_today', (select coalesce(sum(price_htg), 0) from public.payments where status = 'confirmed' and coalesce(decided_at, created_at) >= t0),
+    'deposits_yesterday', (select coalesce(sum(price_htg), 0) from public.payments where status = 'confirmed'
+                        and coalesce(decided_at, created_at) >= t0 - interval '1 day' and coalesce(decided_at, created_at) < t0),
+    'withdrawals', (select coalesce(sum(amount_htg), 0) from public.withdrawals where status = 'sent' and coalesce(sent_at, updated_at) >= t0 - (d - 1) * interval '1 day'),
+    'wd_open', (select count(*) from public.withdrawals where status in ('review','approved','sending')),
+    'wd_open_htg', (select coalesce(sum(amount_htg), 0) from public.withdrawals where status in ('review','approved','sending')),
+    'wd_review', (select count(*) from public.withdrawals where status = 'review'),
+    'tokens', (select coalesce(sum(balance), 0) from public.profiles),
+    'accounts', (select count(*) from public.profiles),
+    'new_today', (select count(*) from public.profiles where created_at >= t0),
+    'new_yesterday', (select count(*) from public.profiles where created_at >= t0 - interval '1 day' and created_at < t0),
+    'live_tables', (select count(*) from public.game_tables where status in ('waiting','playing')),
+    'live_pot', (select coalesce(sum(pot), 0) from public.game_tables where status in ('waiting','playing')),
+    'payments_waiting', (select count(*) from public.payments where status = 'submitted'),
+    'flags', (select count(*) from public.fraud_flags where not reviewed),
+    'series', (
+      select coalesce(jsonb_agg(jsonb_build_object('day', g.day::date,
+        'dep', (select coalesce(sum(price_htg), 0) from public.payments where status = 'confirmed'
+                  and coalesce(decided_at, created_at) >= g.day and coalesce(decided_at, created_at) < g.day + interval '1 day'),
+        'wd', (select coalesce(sum(amount_htg), 0) from public.withdrawals where status = 'sent'
+                  and coalesce(sent_at, updated_at) >= g.day and coalesce(sent_at, updated_at) < g.day + interval '1 day'),
+        'new', (select count(*) from public.profiles where created_at >= g.day and created_at < g.day + interval '1 day')
+      ) order by g.day), '[]'::jsonb)
+      from generate_series(t0 - (d - 1) * interval '1 day', t0, interval '1 day') as g(day))
+  ) into r;
+  return r;
+end $$;
+
+-- History of one withdrawal (requested, approved, sent, failed...), for the detail panel.
+create or replace function public.admin_withdrawal_events(p_id uuid)
+returns setof jsonb language plpgsql stable security definer set search_path = public as $$
+begin
+  perform public._require_admin();
+  return query select to_jsonb(e) from public.withdrawal_events e where e.withdrawal_id = p_id order by e.id;
+end $$;
+
+revoke execute on function public.admin_overview(int), public.admin_withdrawal_events(uuid) from public, anon;
+grant execute on function public.admin_overview(int), public.admin_withdrawal_events(uuid) to authenticated;
+
+-- ===== patch-04-settings.sql (included here for fresh installs) =====
+-- Patch 04: admin settings that always work and apply at once.
+-- * Every setting is checked by type (on/off, whole number, decimal, text) and stored clean,
+--   so "5%", " 10 ", "2,5" or "true" typed by an admin are understood.
+-- * Setting readers are tolerant: a badly typed value can never crash a game or a payment;
+--   the safe default is used instead.
+-- * Adds any missing setting rows so every setting shows in Admin -> Paramèt.
+-- No game rule, balance or payment logic changes. Run once in SQL Editor after patch-02 and patch-03. Safe to run again.
+
+insert into public.settings(key, value) values
+  ('rake_percent', '0'), ('demo_mode', 'false'), ('demo_bonus', '1000'), ('min_stake', '1'), ('max_stake', '1000000'),
+  ('sales_open', 'false'), ('turn_seconds', '45'), ('reveal_seconds', '8'), ('two_player_draw', 'true'),
+  ('kabes_same_ends', 'true'), ('admin_require_mfa', 'true'), ('moncash_number', '""'), ('natcash_number', '""'),
+  ('bazik_payments', 'false'), ('withdrawals_open', 'false'), ('token_htg_rate', '0'), ('withdraw_min_tokens', '100'),
+  ('withdraw_max_tokens', '20000'), ('withdraw_fee_percent', '0'), ('withdraw_auto_daily_htg', '5000')
+on conflict (key) do nothing;
+
+-- "5%", " 10 ", "2,5", "1 000" -> number; anything else -> null.
+create or replace function public._to_num(p text)
+returns numeric language plpgsql immutable as $$
+declare v text := regexp_replace(lower(coalesce(p, '')), '[\s%]|htg|tk|token', '', 'g');
+begin
+  v := replace(v, ',', '.');
+  if v ~ '^-?[0-9]+(\.[0-9]+)?$' then return v::numeric; end if;
+  return null;
+end $$;
+
+create or replace function public._to_bool(p text)
+returns boolean language sql immutable as $$
+  select case when lower(trim(coalesce(p, ''))) in ('true','t','1','yes','on','wi') then true
+              when lower(trim(coalesce(p, ''))) in ('false','f','0','no','off','non') then false end;
+$$;
+
+create or replace function public.setting_int(p_key text, p_default bigint)
+returns bigint language sql stable security definer set search_path = public as $$
+  select coalesce((select trunc(public._to_num(value #>> '{}'))::bigint from public.settings where key = p_key), p_default);
+$$;
+create or replace function public.setting_bool(p_key text, p_default boolean)
+returns boolean language sql stable security definer set search_path = public as $$
+  select coalesce((select public._to_bool(value #>> '{}') from public.settings where key = p_key), p_default);
+$$;
+create or replace function public.setting_num(p_key text, p_default numeric)
+returns numeric language sql stable security definer set search_path = public as $$
+  select coalesce((select public._to_num(value #>> '{}') from public.settings where key = p_key), p_default);
+$$;
+
+-- Withdrawal / shop values read through the tolerant reader too.
+create or replace function public.shop_info()
+returns jsonb language sql stable security definer set search_path = public as $$
+  select jsonb_build_object(
+    'sales_open', public.setting_bool('sales_open', false),
+    'bazik_payments', public.setting_bool('bazik_payments', false),
+    'withdrawals_open', public.setting_bool('withdrawals_open', false) and public.setting_num('token_htg_rate', 0) > 0,
+    'token_htg_rate', public.setting_num('token_htg_rate', 0),
+    'withdraw_min_tokens', public.setting_int('withdraw_min_tokens', 100),
+    'withdraw_max_tokens', public.setting_int('withdraw_max_tokens', 20000),
+    'withdraw_fee_percent', public.setting_num('withdraw_fee_percent', 0));
+$$;
+
+create or replace function public.admin_set_setting(p_key text, p_value jsonb)
+returns void language plpgsql security definer set search_path = public as $$
+declare
+  raw text := p_value #>> '{}';
+  n numeric; b boolean; v jsonb;
+  bools text[] := array['sales_open','demo_mode','two_player_draw','kabes_same_ends','admin_require_mfa','bazik_payments','withdrawals_open'];
+  -- key -> [min, max, whole number?]
+  lim jsonb := '{
+    "rake_percent": [0, 50, true], "demo_bonus": [0, 1000000, true], "min_stake": [1, 10000000, true], "max_stake": [1, 1000000000, true],
+    "turn_seconds": [15, 120, true], "reveal_seconds": [2, 30, true], "token_htg_rate": [0, 1000, false],
+    "withdraw_min_tokens": [1, 10000000, true], "withdraw_max_tokens": [1, 10000000, true], "withdraw_fee_percent": [0, 50, false],
+    "withdraw_auto_daily_htg": [0, 1000000, true]}';
+begin
+  perform public._require_admin();
+  if p_key = any(bools) then
+    b := public._to_bool(raw);
+    if b is null then raise exception 'setting_bool_expected'; end if;
+    v := to_jsonb(b);
+  elsif lim ? p_key then
+    n := public._to_num(raw);
+    if n is null then raise exception 'setting_number_expected'; end if;
+    if (lim -> p_key ->> 2)::boolean and n <> trunc(n) then raise exception 'setting_whole_number'; end if;
+    if n < (lim -> p_key ->> 0)::numeric or n > (lim -> p_key ->> 1)::numeric then raise exception 'setting_out_of_range'; end if;
+    if p_key = 'max_stake' and n < public.setting_int('min_stake', 1) then raise exception 'setting_min_max'; end if;
+    if p_key = 'min_stake' and n > public.setting_int('max_stake', 1000000) then raise exception 'setting_min_max'; end if;
+    if p_key = 'withdraw_max_tokens' and n < public.setting_int('withdraw_min_tokens', 100) then raise exception 'setting_min_max'; end if;
+    if p_key = 'withdraw_min_tokens' and n > public.setting_int('withdraw_max_tokens', 20000) then raise exception 'setting_min_max'; end if;
+    v := to_jsonb(n);
+  elsif p_key in ('moncash_number','natcash_number') then
+    if char_length(trim(coalesce(raw, ''))) > 40 then raise exception 'setting_out_of_range'; end if;
+    v := to_jsonb(trim(coalesce(raw, '')));
+  else
+    raise exception 'invalid_setting';
+  end if;
+  insert into public.settings(key, value, updated_at) values (p_key, v, now())
+    on conflict (key) do update set value = excluded.value, updated_at = now();
+  perform public._audit('setting', p_key, jsonb_build_object('value', v));
+end $$;
+
+revoke execute on function public._to_num(text), public._to_bool(text), public.setting_num(text, numeric) from public, anon, authenticated;
+grant execute on function public.shop_info(), public.admin_set_setting(text, jsonb) to authenticated;
+
+-- ===== patch-05-custom-buy.sql (included here for fresh installs) =====
+-- Patch 05: buy any number of tokens, and no phone number when paying through Bazik (the MonCash page asks for it).
+-- Adds 3 settings (Admin -> Paramèt): buy_htg_per_token (0 = custom amount off), buy_min_tokens, buy_max_tokens.
+-- Same checks and same crediting as the packs: tokens are credited only by a confirmed payment.
+-- Run once in SQL Editor after patch-04. Safe to run again.
+
+insert into public.settings(key, value) values
+  ('buy_htg_per_token', '0'), ('buy_min_tokens', '10'), ('buy_max_tokens', '30000')
+on conflict (key) do nothing;
+
+-- Creates a payment for p_tokens tokens at buy_htg_per_token HTG each.
+-- The phone is optional only for MonCash through Bazik (the MonCash page asks for it); manual payments still need it.
+create or replace function public.payment_create_custom(p_tokens bigint, p_provider public.payment_provider, p_phone text default null)
+returns jsonb language plpgsql security definer set search_path = public as $$
+declare p public.profiles; v_rate numeric; v_price numeric; v_id uuid; v_phone text := ''; v_bazik boolean;
+begin
+  select * into p from public.profiles where id = auth.uid();
+  if not found then raise exception 'not_authenticated'; end if;
+  if p.suspended then raise exception 'account_suspended'; end if;
+  if not public.setting_bool('sales_open', false) then raise exception 'sales_closed'; end if;
+  v_rate := public.setting_num('buy_htg_per_token', 0);
+  if v_rate <= 0 then raise exception 'custom_amount_off'; end if;
+  if p_tokens is null or p_tokens < public.setting_int('buy_min_tokens', 10) then raise exception 'buy_too_small'; end if;
+  if p_tokens > public.setting_int('buy_max_tokens', 30000) then raise exception 'buy_too_big'; end if;
+  v_price := round(p_tokens * v_rate, 2);
+  if v_price < 1 then raise exception 'buy_too_small'; end if;
+  if v_price > 75000 then raise exception 'buy_too_big'; end if;          -- MonCash limit per transaction
+  v_bazik := p_provider = 'moncash' and public.setting_bool('bazik_payments', false);
+  if not v_bazik or coalesce(p_phone, '') <> '' then
+    v_phone := regexp_replace(coalesce(p_phone, ''), '[^0-9]', '', 'g');
+    if length(v_phone) = 11 and v_phone like '509%' then v_phone := substr(v_phone, 4); end if;
+    if v_phone !~ '^[0-9]{8}$' then raise exception 'invalid_phone'; end if;
+    v_phone := '+509' || v_phone;
+  end if;
+  if (select count(*) from public.payments where user_id = p.id and status = 'pending' and created_at > now() - interval '1 hour') >= 5 then
+    raise exception 'too_many_payments';
+  end if;
+  insert into public.payments(user_id, pack_id, tokens, price_htg, provider, payer_phone)
+    values (p.id, null, p_tokens, v_price, p_provider, v_phone) returning id into v_id;
+  insert into public.payment_events(payment_id, kind, data) values (v_id, 'created', jsonb_build_object('custom', true));
+  return jsonb_build_object('id', v_id, 'price_htg', v_price, 'tokens', p_tokens,
+    'merchant_number', public.setting_text(p_provider::text || '_number', ''), 'provider', p_provider, 'phone', v_phone);
+end $$;
+
+-- Packs: same as before, but the phone is optional for MonCash through Bazik.
+create or replace function public.payment_create(p_pack smallint, p_provider public.payment_provider, p_phone text)
+returns jsonb language plpgsql security definer set search_path = public as $$
+declare k public.token_packs; v_id uuid; p public.profiles; v_phone text := ''; v_number text; v_bazik boolean;
+begin
+  select * into p from public.profiles where id = auth.uid();
+  if not found then raise exception 'not_authenticated'; end if;
+  if p.suspended then raise exception 'account_suspended'; end if;
+  if not public.setting_bool('sales_open', false) then raise exception 'sales_closed'; end if;
+  select * into k from public.token_packs where id = p_pack and active;
+  if not found or k.price_htg is null then raise exception 'pack_unavailable'; end if;
+  v_bazik := p_provider = 'moncash' and public.setting_bool('bazik_payments', false);
+  if not v_bazik or coalesce(p_phone, '') <> '' then
+    v_phone := regexp_replace(coalesce(p_phone, ''), '[^0-9]', '', 'g');
+    if length(v_phone) = 11 and v_phone like '509%' then v_phone := substr(v_phone, 4); end if;
+    if v_phone !~ '^[0-9]{8}$' then raise exception 'invalid_phone'; end if;
+    v_phone := '+509' || v_phone;
+  end if;
+  if (select count(*) from public.payments where user_id = p.id and status = 'pending' and created_at > now() - interval '1 hour') >= 5 then
+    raise exception 'too_many_payments';
+  end if;
+  insert into public.payments(user_id, pack_id, tokens, price_htg, provider, payer_phone)
+    values (p.id, k.id, k.tokens, k.price_htg, p_provider, v_phone) returning id into v_id;
+  insert into public.payment_events(payment_id, kind) values (v_id, 'created');
+  v_number := public.setting_text(p_provider::text || '_number', '');
+  return jsonb_build_object('id', v_id, 'price_htg', k.price_htg, 'tokens', k.tokens, 'merchant_number', v_number,
+    'provider', p_provider, 'phone', v_phone);
+end $$;
+
+create or replace function public.shop_info()
+returns jsonb language sql stable security definer set search_path = public as $$
+  select jsonb_build_object(
+    'sales_open', public.setting_bool('sales_open', false),
+    'bazik_payments', public.setting_bool('bazik_payments', false),
+    'buy_htg_per_token', public.setting_num('buy_htg_per_token', 0),
+    'buy_min_tokens', public.setting_int('buy_min_tokens', 10),
+    'buy_max_tokens', public.setting_int('buy_max_tokens', 30000),
+    'withdrawals_open', public.setting_bool('withdrawals_open', false) and public.setting_num('token_htg_rate', 0) > 0,
+    'token_htg_rate', public.setting_num('token_htg_rate', 0),
+    'withdraw_min_tokens', public.setting_int('withdraw_min_tokens', 100),
+    'withdraw_max_tokens', public.setting_int('withdraw_max_tokens', 20000),
+    'withdraw_fee_percent', public.setting_num('withdraw_fee_percent', 0));
+$$;
+
+create or replace function public.admin_set_setting(p_key text, p_value jsonb)
+returns void language plpgsql security definer set search_path = public as $$
+declare
+  raw text := p_value #>> '{}';
+  n numeric; b boolean; v jsonb;
+  bools text[] := array['sales_open','demo_mode','two_player_draw','kabes_same_ends','admin_require_mfa','bazik_payments','withdrawals_open'];
+  -- key -> [min, max, whole number?]
+  lim jsonb := '{
+    "rake_percent": [0, 50, true], "demo_bonus": [0, 1000000, true], "min_stake": [1, 10000000, true], "max_stake": [1, 1000000000, true],
+    "turn_seconds": [15, 120, true], "reveal_seconds": [2, 30, true], "token_htg_rate": [0, 1000, false],
+    "withdraw_min_tokens": [1, 10000000, true], "withdraw_max_tokens": [1, 10000000, true], "withdraw_fee_percent": [0, 50, false],
+    "withdraw_auto_daily_htg": [0, 1000000, true], "buy_htg_per_token": [0, 1000, false],
+    "buy_min_tokens": [1, 10000000, true], "buy_max_tokens": [1, 10000000, true]}';
+begin
+  perform public._require_admin();
+  if p_key = any(bools) then
+    b := public._to_bool(raw);
+    if b is null then raise exception 'setting_bool_expected'; end if;
+    v := to_jsonb(b);
+  elsif lim ? p_key then
+    n := public._to_num(raw);
+    if n is null then raise exception 'setting_number_expected'; end if;
+    if (lim -> p_key ->> 2)::boolean and n <> trunc(n) then raise exception 'setting_whole_number'; end if;
+    if n < (lim -> p_key ->> 0)::numeric or n > (lim -> p_key ->> 1)::numeric then raise exception 'setting_out_of_range'; end if;
+    if p_key = 'max_stake' and n < public.setting_int('min_stake', 1) then raise exception 'setting_min_max'; end if;
+    if p_key = 'min_stake' and n > public.setting_int('max_stake', 1000000) then raise exception 'setting_min_max'; end if;
+    if p_key = 'withdraw_max_tokens' and n < public.setting_int('withdraw_min_tokens', 100) then raise exception 'setting_min_max'; end if;
+    if p_key = 'withdraw_min_tokens' and n > public.setting_int('withdraw_max_tokens', 20000) then raise exception 'setting_min_max'; end if;
+    if p_key = 'buy_max_tokens' and n < public.setting_int('buy_min_tokens', 10) then raise exception 'setting_min_max'; end if;
+    if p_key = 'buy_min_tokens' and n > public.setting_int('buy_max_tokens', 30000) then raise exception 'setting_min_max'; end if;
+    v := to_jsonb(n);
+  elsif p_key in ('moncash_number','natcash_number') then
+    if char_length(trim(coalesce(raw, ''))) > 40 then raise exception 'setting_out_of_range'; end if;
+    v := to_jsonb(trim(coalesce(raw, '')));
+  else
+    raise exception 'invalid_setting';
+  end if;
+  insert into public.settings(key, value, updated_at) values (p_key, v, now())
+    on conflict (key) do update set value = excluded.value, updated_at = now();
+  perform public._audit('setting', p_key, jsonb_build_object('value', v));
+end $$;
+
+revoke execute on function public.payment_create_custom(bigint, public.payment_provider, text) from public, anon;
+grant execute on function public.payment_create_custom(bigint, public.payment_provider, text), public.payment_create(smallint, public.payment_provider, text),
+  public.shop_info(), public.admin_set_setting(text, jsonb) to authenticated;
+
+-- ===== patch-06-demo.sql (included here for fresh installs) =====
+-- Patch 06: demo tokens separate from real tokens.
+-- * profiles.demo_balance: a second wallet, for demo tables only. Demo tokens can never be bought, withdrawn,
+--   staked on a real table or turned into real tokens.
+-- * game_tables.is_demo: a demo table takes and pays demo tokens; no commission; real stats/ranking unchanged.
+-- * ledger.wallet ('real' | 'demo'): every movement says which wallet it touched.
+-- * New players get demo_bonus demo tokens; demo_refill() tops a player back up (once an hour).
+-- Real-token logic (purchases, withdrawals, real tables) is unchanged. Run once in SQL Editor after patch-05. Safe to run again.
+
+alter table public.profiles add column if not exists demo_balance bigint not null default 0;
+do $$ begin
+  alter table public.profiles add constraint profiles_demo_balance_check check (demo_balance >= 0);
+exception when duplicate_object then null; end $$;
+alter table public.ledger add column if not exists wallet text not null default 'real';
+do $$ begin
+  alter table public.ledger add constraint ledger_wallet_check check (wallet in ('real','demo'));
+exception when duplicate_object then null; end $$;
+alter table public.game_tables add column if not exists is_demo boolean not null default false;
+create index if not exists ledger_user_wallet_idx on public.ledger (user_id, wallet, id desc);
+
+-- Both balances can only change through the ledger.
+create or replace function public.guard_balance()
+returns trigger language plpgsql as $$
+begin
+  if (new.balance is distinct from old.balance or new.demo_balance is distinct from old.demo_balance)
+     and coalesce(current_setting('tize.ledger_ok', true), '') <> 'on' then
+    raise exception 'balance can only change through the ledger';
+  end if;
+  return new;
+end $$;
+create or replace function public.guard_balance_insert()
+returns trigger language plpgsql as $$ begin new.balance := 0; new.demo_balance := 0; return new; end $$;
+
+-- The only way to move tokens. The wallet is chosen here, never by the caller:
+-- demo wallet for 'demo' credits and for anything on a demo table, real wallet for everything else.
+create or replace function public._ledger_move(
+  p_user uuid, p_delta bigint, p_kind public.ledger_kind, p_ref text,
+  p_table uuid, p_payment uuid, p_note text, p_actor uuid)
+returns bigint language plpgsql security definer set search_path = public as $$
+declare v_bal bigint; v_demo boolean;
+begin
+  v_demo := p_kind = 'demo' or (p_table is not null and coalesce((select is_demo from public.game_tables where id = p_table), false));
+  if v_demo and p_kind not in ('demo','stake','win','refund') then raise exception 'demo_wallet_only_for_games'; end if;
+  if p_delta = 0 then
+    return (select case when v_demo then demo_balance else balance end from public.profiles where id = p_user);
+  end if;
+  select case when v_demo then demo_balance else balance end into v_bal from public.profiles where id = p_user for update;
+  if not found then raise exception 'user_not_found'; end if;
+  if v_bal + p_delta < 0 then raise exception '%', case when v_demo then 'insufficient_demo_tokens' else 'insufficient_tokens' end; end if;
+  perform set_config('tize.ledger_ok', 'on', true);
+  if v_demo then update public.profiles set demo_balance = v_bal + p_delta where id = p_user;
+  else update public.profiles set balance = v_bal + p_delta where id = p_user; end if;
+  perform set_config('tize.ledger_ok', 'off', true);
+  insert into public.ledger(user_id, delta, balance_after, kind, ref, table_id, payment_id, note, actor_id, wallet)
+    values (p_user, p_delta, v_bal + p_delta, p_kind, p_ref, p_table, p_payment, p_note, p_actor, case when v_demo then 'demo' else 'real' end);
+  return v_bal + p_delta;
+end $$;
+
+drop function if exists public._check_can_stake(uuid, bigint);
+create or replace function public._check_can_stake(p_user uuid, p_stake bigint, p_demo boolean default false)
+returns void language plpgsql security definer set search_path = public as $$
+declare p public.profiles; v_today bigint;
+begin
+  select * into p from public.profiles where id = p_user;
+  if not found then raise exception 'user_not_found'; end if;
+  if p.suspended then raise exception 'account_suspended'; end if;
+  if p.self_excluded_until is not null and p.self_excluded_until > now() then raise exception 'self_excluded'; end if;
+  if p_stake < public.setting_int('min_stake', 1) or p_stake > public.setting_int('max_stake', 1000000) then
+    raise exception 'invalid_stake';
+  end if;
+  if p.daily_stake_limit is not null and not p_demo then   -- the daily limit counts real tokens only
+    select coalesce(-sum(delta) filter (where kind = 'stake'), 0) - coalesce(sum(delta) filter (where kind = 'refund'), 0)
+      into v_today from public.ledger where user_id = p_user and wallet = 'real' and created_at > now() - interval '24 hours';
+    if v_today + p_stake > p.daily_stake_limit then raise exception 'daily_limit'; end if;
+  end if;
+end $$;
+
+create or replace function public._seat_user(p_table uuid, p_user uuid, p_seat int)
+returns void language plpgsql security definer set search_path = public as $$
+declare t public.game_tables; v_name text;
+begin
+  select * into t from public.game_tables where id = p_table for update;
+  perform public._check_can_stake(p_user, t.stake, t.is_demo);
+  select name into v_name from public.profiles where id = p_user;
+  perform public._ledger_move(p_user, -t.stake, 'stake', 'tab', p_table, null, null, null);
+  insert into public.table_seats(table_id, user_id, seat, escrow) values (p_table, p_user, p_seat, t.stake);
+  insert into public.game_hands(table_id, seat, user_id) values (p_table, p_seat, p_user)
+    on conflict (table_id, seat) do update set user_id = excluded.user_id, tiles = '[]';
+  t.names[p_seat + 1] := v_name;
+  update public.game_tables set pot = pot + t.stake, names = t.names, version = version + 1 where id = p_table;
+end $$;
+
+create or replace function public._start(p_table uuid)
+returns void language plpgsql security definer set search_path = public as $$
+declare t public.game_tables; v_rake bigint;
+begin
+  select * into t from public.game_tables where id = p_table for update;
+  v_rake := case when t.is_demo then 0 else floor(t.pot * public.setting_int('rake_percent', 0) / 100.0) end;   -- no commission on demo tables
+  update public.game_tables set status = 'playing', started_at = now(), rake = v_rake, prize = t.pot - v_rake,
+    scores = array_fill(0, array[t.size]), kabes = array_fill(0, array[t.size]), starter = null
+  where id = p_table;
+  update public.profiles p set matches_played = matches_played + 1, tokens_staked = tokens_staked + s.escrow
+    from public.table_seats s where s.table_id = p_table and s.user_id = p.id and not t.is_demo;   -- stats count real matches only
+  perform public._flag_shared_network(p_table);
+  perform public._deal(p_table);
+end $$;
+
+create or replace function public._settle(p_table uuid, p_winner_seat int, p_finish public.finish_kind)
+returns void language plpgsql security definer set search_path = public as $$
+declare t public.game_tables; v_winner uuid; s record;
+begin
+  select * into t from public.game_tables where id = p_table for update;
+  if t.status <> 'playing' then return; end if;                     -- exactly once
+  select user_id into v_winner from public.table_seats where table_id = p_table and seat = p_winner_seat and status = 'held';
+  update public.table_seats set status = 'settled' where table_id = p_table and status = 'held';
+  if t.prize > 0 then perform public._ledger_move(v_winner, t.prize, 'win', 'match', p_table, null, null, null); end if;
+  update public.game_tables set status = 'finished', ended_at = now(), winner_seat = p_winner_seat, winner_id = v_winner,
+    finish = p_finish, deadline = null, reveal_until = null, version = version + 1 where id = p_table;
+  if not t.is_demo then   -- stats and ranking count real matches only
+    update public.profiles set matches_won = matches_won + 1, tokens_won = tokens_won + t.prize, wins_reached_at = now()
+      where id = v_winner;
+  end if;
+  for s in select ts.user_id, ts.seat from public.table_seats ts where ts.table_id = p_table loop
+    if coalesce(t.kabes[s.seat + 1], 0) > 0 and not t.is_demo then
+      update public.profiles set kabes_count = kabes_count + t.kabes[s.seat + 1] where id = s.user_id;
+      update public.table_seats set kabes = t.kabes[s.seat + 1] where table_id = p_table and user_id = s.user_id;
+    end if;
+  end loop;
+  perform public._flag_repeat_winner(p_table, v_winner);
+end $$;
+
+create or replace function public._refund_all(p_table uuid, p_reason text)
+returns int language plpgsql security definer set search_path = public as $$
+declare t public.game_tables; s record; v_n int := 0;
+begin
+  select * into t from public.game_tables where id = p_table for update;
+  if not found or t.status in ('finished','cancelled') then return 0; end if;
+  for s in select * from public.table_seats where table_id = p_table and status = 'held' for update loop
+    perform public._ledger_move(s.user_id, s.escrow, 'refund', p_reason, p_table, null, null, null);
+    update public.table_seats set status = 'refunded' where table_id = p_table and user_id = s.user_id;
+    v_n := v_n + 1;
+  end loop;
+  if t.status = 'playing' and not t.is_demo then
+    update public.profiles p set matches_played = greatest(matches_played - 1, 0), tokens_staked = greatest(tokens_staked - s2.escrow, 0)
+      from public.table_seats s2 where s2.table_id = p_table and s2.user_id = p.id;
+  end if;
+  update public.game_tables set status = 'cancelled', ended_at = now(), deadline = null, version = version + 1 where id = p_table;
+  return v_n;
+end $$;
+
+drop function if exists public._create_table(uuid, int, public.match_mode, int, bigint, uuid);
+create or replace function public._create_table(p_user uuid, p_size int, p_mode public.match_mode, p_target int, p_stake bigint, p_rematch_of uuid, p_demo boolean default null)
+returns uuid language plpgsql security definer set search_path = public as $$
+declare v_id uuid;
+  -- a rematch stays demo (or real) like the table it comes from
+  v_demo boolean := coalesce(p_demo, (select is_demo from public.game_tables where id = p_rematch_of), false);
+begin
+  if p_size not in (2, 4) then raise exception 'invalid_size'; end if;
+  if p_target is null or not ((p_mode = 'pati' and p_target between 1 and 15) or (p_mode = 'pwen' and p_target between 5 and 200)) then
+    raise exception 'invalid_target';
+  end if;
+  insert into public.game_tables(created_by, size, mode, target, stake, rematch_of, names,
+      two_player_draw, kabes_same_ends, turn_seconds, reveal_seconds, is_demo)
+    values (p_user, p_size, p_mode, p_target, p_stake, p_rematch_of, array_fill(null::text, array[p_size]),
+      public.setting_bool('two_player_draw', true), public.setting_bool('kabes_same_ends', true),
+      public.setting_int('turn_seconds', 45), public.setting_int('reveal_seconds', 8), v_demo)
+    returning id into v_id;
+  perform public._seat_user(v_id, p_user, 0);
+  return v_id;
+end $$;
+
+drop function if exists public.table_create(int, public.match_mode, int, bigint);
+create or replace function public.table_create(p_size int, p_mode public.match_mode, p_target int, p_stake bigint, p_demo boolean default false)
+returns uuid language plpgsql security definer set search_path = public as $$
+begin
+  if auth.uid() is null then raise exception 'not_authenticated'; end if;
+  return public._create_table(auth.uid(), p_size, p_mode, p_target, p_stake, null, coalesce(p_demo, false));
+exception when unique_violation then raise exception 'one_active_seat';
+end $$;
+
+create or replace function public.handle_new_user()
+returns trigger language plpgsql security definer set search_path = public as $$
+declare
+  v_name  text := trim(coalesce(new.raw_user_meta_data->>'name', ''));
+  v_adult boolean := coalesce((new.raw_user_meta_data->>'adult')::boolean, false);
+begin
+  if not v_adult then raise exception 'adult_required'; end if;
+  if v_name !~ '^[[:alnum:]_ ]{3,16}$' then raise exception 'invalid_name'; end if;
+  if exists (select 1 from public.profiles where name = v_name::citext) then raise exception 'name_taken'; end if;
+  insert into public.profiles(id, name, is_adult) values (new.id, v_name, true);
+  -- Every new player gets demo tokens (demo wallet only: they can never be withdrawn or mixed with real tokens).
+  if public.setting_int('demo_bonus', 0) > 0 then
+    perform public._ledger_move(new.id, public.setting_int('demo_bonus', 0), 'demo', 'enskripsyon', null, null, 'Demo tokens', null);
+  end if;
+  return new;
+end $$;
+
+-- Tops the player's demo wallet back up to demo_bonus, at most once an hour.
+create or replace function public.demo_refill()
+returns bigint language plpgsql security definer set search_path = public as $$
+declare p public.profiles; v_bonus bigint := public.setting_int('demo_bonus', 0);
+begin
+  select * into p from public.profiles where id = auth.uid();
+  if not found then raise exception 'not_authenticated'; end if;
+  if p.suspended then raise exception 'account_suspended'; end if;
+  if v_bonus <= 0 then raise exception 'demo_off'; end if;
+  if p.demo_balance >= v_bonus then return p.demo_balance; end if;
+  if exists (select 1 from public.ledger where user_id = p.id and kind = 'demo' and created_at > now() - interval '1 hour') then
+    raise exception 'demo_refill_wait';
+  end if;
+  return public._ledger_move(p.id, v_bonus - p.demo_balance, 'demo', 'rechaj', null, null, 'Demo tokens', null);
+end $$;
+
+create or replace function public.admin_users(p_q text default '', p_page int default 0)
+returns setof jsonb language plpgsql stable security definer set search_path = public as $$
+begin
+  perform public._require_admin();
+  return query select to_jsonb(x) from (
+    select p.id, p.name, u.email, p.phone, p.balance, p.demo_balance, p.role, p.suspended, p.matches_played, p.matches_won, p.created_at
+    from public.profiles p join auth.users u on u.id = p.id
+    where coalesce(p_q, '') = '' or p.name ilike '%' || p_q || '%' or u.email ilike '%' || p_q || '%' or p.phone ilike '%' || p_q || '%'
+    order by p.created_at desc limit 50 offset greatest(p_page, 0) * 50) x;
+end $$;
+
+-- Existing players: give them their demo tokens once.
+do $$
+declare r record; v_bonus bigint := public.setting_int('demo_bonus', 0);
+begin
+  if v_bonus <= 0 then return; end if;
+  for r in select id from public.profiles p where demo_balance = 0
+             and not exists (select 1 from public.ledger l where l.user_id = p.id and l.wallet = 'demo') loop
+    perform public._ledger_move(r.id, v_bonus, 'demo', 'enskripsyon', null, null, 'Demo tokens', null);
+  end loop;
+end $$;
+
+revoke execute on function public._check_can_stake(uuid, bigint, boolean), public._create_table(uuid, int, public.match_mode, int, bigint, uuid, boolean)
+  from public, anon, authenticated;
+revoke execute on function public.table_create(int, public.match_mode, int, bigint, boolean), public.demo_refill() from public, anon;
+grant execute on function public.table_create(int, public.match_mode, int, bigint, boolean), public.demo_refill() to authenticated;

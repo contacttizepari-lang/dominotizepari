@@ -1,12 +1,16 @@
 import { useEffect, useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
-import { PATI_TARGETS, PWEN_TARGETS } from '@tize/engine';
-import { Avatar, Empty, ErrorBox, Page, Spinner, TitleBar } from '../components/ui';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+import { PATI_TARGETS, PWEN_TARGETS, TARGET_LIMITS, validTarget } from '@tize/engine';
+import { Avatar, Empty, ErrorBox, Icon, Page, Spinner, TitleBar } from '../components/ui';
+import { useIsDesktop } from '../components/frame';
+import { toneOf } from './Home';
+import { Domino } from '../components/Domino';
 import { useGame } from '../lib/game';
 import { supabase } from '../lib/supabase';
 import { rpc } from '../lib/api';
 import { useSession } from '../lib/session';
 import { fmt, goal } from '../lib/format';
+import { DemoBadge, DemoRefill } from '../components/wallet';
 import type { LobbyTable } from '../lib/types';
 
 export default function Lobby() {
@@ -17,15 +21,21 @@ export default function Lobby() {
   const [size, setSize] = useState<2 | 4>(2);
   const [mode, setMode] = useState<'pati' | 'pwen'>('pati');
   const [target, setTarget] = useState(3);
+  const [custom, setCustom] = useState(false);
   const [stake, setStake] = useState(50);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  const desktop = useIsDesktop();
+  const [filter, setFilter] = useState<'all' | '2' | '4' | 'cheap' | 'real' | 'demo'>('all');
+  const [params] = useSearchParams();
+  // Which wallet pays the stake: real tokens or demo (practice) tokens. /jwe?demo=1 opens on demo.
+  const [demo, setDemo] = useState(params.get('demo') === '1');
 
   const [loadError, setLoadError] = useState('');
   useEffect(() => {
     let timer: ReturnType<typeof setTimeout> | undefined;
     const load = async () => {
-      const { data, error } = await supabase.from('game_tables').select('id, size, mode, target, stake, names')
+      const { data, error } = await supabase.from('game_tables').select('id, size, mode, target, stake, names, is_demo')
         .eq('status', 'waiting').order('created_at', { ascending: false }).limit(50);
       if (error) return setLoadError('Nou pa t ka chaje tab yo.');
       setLoadError(''); setList(data as LobbyTable[]);
@@ -39,13 +49,39 @@ export default function Lobby() {
     return () => { clearTimeout(timer); clearInterval(poll); void supabase.removeChannel(ch); };
   }, []);
 
-  useEffect(() => { setTarget(mode === 'pati' ? 3 : 30); }, [mode]);
+  useEffect(() => { setTarget(mode === 'pati' ? 3 : 30); setCustom(false); }, [mode]);
+  const [lo, hi] = TARGET_LIMITS[mode];
+  const targetOk = validTarget(mode, target);
+  const targetHint = `${lo} a ${hi} ${mode === 'pati' ? 'pati' : 'pwen'}`;
+  const customInput = (cls: string) => (
+    <input className={cls} type="number" inputMode="numeric" min={lo} max={hi} step={1} aria-label={`Lòt objektif (${targetHint})`}
+      placeholder={`${lo}–${hi}`} value={target || ''} onChange={e => setTarget(Math.floor(Number(e.target.value) || 0))} />
+  );
 
-  const insufficient = profile ? stake > profile.balance : false;
+  const wallet = profile ? (demo ? profile.demo_balance : profile.balance) : 0;
+  const unit = demo ? 'token demo' : 'token';
+  const insufficient = profile ? stake > wallet : false;
+  const short = insufficient && (
+    <>
+      <ErrorBox message={`Ou pa gen ase ${unit}. Ou genyen ${fmt(wallet)}.`} />
+      {demo ? <DemoRefill className="btn navy-outline" /> : <Link className="btn navy-outline" to="/achte">+ Achte token</Link>}
+    </>
+  );
+  const walletPick = (cls: string) => (
+    <>
+      <div className={cls + ' wallet-seg'} role="group" aria-label="Ak ki token">
+        <button className="choice" aria-pressed={!demo} onClick={() => setDemo(false)}>Token reyèl · {profile ? fmt(profile.balance) : '…'}</button>
+        <button className="choice demo" aria-pressed={demo} onClick={() => setDemo(true)}>Token demo · {profile ? fmt(profile.demo_balance) : '…'}</button>
+      </div>
+      {demo && <p className="wallet-note">Tab demo: ou jwe ak token demo pou pratike. Pa gen komisyon, epi match yo pa konte nan estatistik ak Top 10.</p>}
+    </>
+  );
+  // Joining needs enough tokens of the table's kind; the database checks it again.
+  const canAfford = (t: LobbyTable) => !profile || (t.is_demo ? profile.demo_balance : profile.balance) >= t.stake;
   const create = async () => {
     setError(''); setBusy(true);
     try {
-      const id = await rpc<string>('table_create', { p_size: size, p_mode: mode, p_target: target, p_stake: stake });
+      const id = await rpc<string>('table_create', { p_size: size, p_mode: mode, p_target: target, p_stake: stake, p_demo: demo });
       await refreshMyTable();
       nav(`/tab/${id}`);
     } catch (e) { setError((e as Error).message); } finally { setBusy(false); }
@@ -56,12 +92,99 @@ export default function Lobby() {
     catch (e) { setError((e as Error).message); }
   };
 
+  if (desktop) {
+    const STAKES = [10, 25, 50, 100, 200, 500];
+    const shown = (list ?? []).filter(t => filter === 'all' || (filter === 'cheap' ? t.stake <= 100 : filter === 'real' ? !t.is_demo : filter === 'demo' ? !!t.is_demo : String(t.size) === filter));
+    return (
+      <div className="lobby-desk">
+        <section className="panel create-panel">
+          <div>
+            <h2 className="h2 big">Kreye yon tab</h2>
+            <p className="sub">Chwazi fason w vle jwe, epi envite zanmi w.</p>
+          </div>
+          {myTableId && <Link className="banner" to={`/tab/${myTableId}`}>Ou deja chita sou yon tab. Tounen ladan l →</Link>}
+          <div className="cap">Ak ki token</div>
+          {walletPick('seg square')}
+          <div className="cap">Kantite jwè</div>
+          <div className="seg square" role="group" aria-label="Kantite jwè">
+            {([2, 4] as const).map(n => <button key={n} className="choice" aria-pressed={size === n} onClick={() => setSize(n)}>{n} jwè</button>)}
+          </div>
+          <div className="cap">Fason pou genyen</div>
+          <div className="seg square" role="group" aria-label="Fason pou genyen">
+            <button className="choice" aria-pressed={mode === 'pati'} onClick={() => setMode('pati')}>Pa pati</button>
+            <button className="choice" aria-pressed={mode === 'pwen'} onClick={() => setMode('pwen')}>Pa pwen</button>
+          </div>
+          <div className="cap">Objektif</div>
+          <div className="opts" role="group" aria-label="Objektif">
+            {(mode === 'pati' ? PATI_TARGETS : PWEN_TARGETS).map(v => <button key={v} className="opt" aria-pressed={!custom && target === v} onClick={() => { setCustom(false); setTarget(v); }}>{goal(mode, v)}</button>)}
+            <button className="opt" aria-pressed={custom} onClick={() => setCustom(true)}>Lòt…</button>
+            {custom && customInput('opt-input')}
+          </div>
+          {custom && <p className={'sub' + (targetOk ? '' : ' red')}>Chwazi ant {targetHint}.</p>}
+          <div className="cap">Miz chak jwè</div>
+          <div className="opts" role="group" aria-label="Miz">
+            {STAKES.map(v => <button key={v} className="opt" aria-pressed={stake === v} onClick={() => setStake(v)}>{v}</button>)}
+            <input className="opt-input" type="number" inputMode="numeric" min={1} aria-label="Lòt miz" placeholder="Lòt" value={STAKES.includes(stake) ? '' : stake || ''} onChange={e => setStake(Math.max(0, Math.floor(Number(e.target.value) || 0)))} />
+          </div>
+          <div className="recap">
+            <div><span>Miz ou</span><b>{fmt(stake)} {unit}</b></div>
+            <div><span>Balans apre</span><b>{profile ? fmt(Math.max(0, wallet - stake)) : '…'} {unit}</b></div>
+            <div className="total"><span>Pòt total</span><b className={demo ? 'demo-text' : 'green'}>{fmt(stake * size)} {unit}</b></div>
+          </div>
+          {short}
+          {error && <ErrorBox message={error} />}
+          <button className="btn primary big" disabled={busy || stake < 1 || !targetOk || insufficient || !!myTableId} onClick={create}>
+            {busy ? 'Tann…' : <>{demo ? 'Kreye tab demo a' : 'Kreye tab la'} <Icon name="arrow" size={20} /></>}
+          </button>
+          <p className="sub center">Si pèsonn pa antre, ou ka kite tab la epi jwenn miz ou tounen.</p>
+        </section>
+        <section className="open-tables">
+          <div className="panel-head">
+            <h2 className="h2 big">Tab ki louvri</h2>
+            <span className="live-chip"><i />{list ? `${list.length} tab` : '…'}</span>
+            <div className="grow" />
+            {([['all', 'Tout'], ['real', 'Reyèl'], ['demo', 'Demo'], ['2', '2 jwè'], ['4', '4 jwè'], ['cheap', 'Miz ≤ 100']] as const).map(([k, l]) => (
+              <button key={k} className="filter" aria-pressed={filter === k} onClick={() => setFilter(k)}>{l}</button>
+            ))}
+          </div>
+          {loadError ? <ErrorBox message={loadError} /> : !list ? <Spinner /> : !shown.length ? (
+            <Empty>Pa gen tab k ap tann pou kounye a. Kreye youn!</Empty>
+          ) : (
+            <div className="table-cards">
+              {shown.map(t => {
+                const host = t.names.filter(Boolean)[0] ?? '…';
+                // seat positions around the mini table: bottom, left, top, right (2 players: bottom, top)
+                const spots = t.size === 2 ? ['b', 't'] : ['b', 'l', 't', 'r'];
+                return (
+                  <article key={t.id} className={'table-card' + (t.is_demo ? ' demo' : '')}>
+                    <div className="mini-felt">
+                      <span className="mini-tiles" aria-hidden><Domino tile={[6, 6]} vertical /><Domino tile={[6, 4]} vertical={false} /></span>
+                      {t.names.map((n, i) => n
+                        ? <span key={i} className={'seat ' + spots[i]}><Avatar name={n} tone={toneOf(n)} /></span>
+                        : <span key={i} className={'seat empty ' + spots[i]} />)}
+                    </div>
+                    <div className="row-between">
+                      <div><b>Tab {host}</b> {t.is_demo && <DemoBadge small />}<div className="sub">{t.size} jwè · {goal(t.mode, t.target)}</div></div>
+                      <div className="right"><b className={'stake' + (t.is_demo ? ' demo-text' : '')}>{fmt(t.stake)}</b><div className="sub">{t.is_demo ? 'token demo' : 'token'}</div></div>
+                    </div>
+                    <button className="btn primary" disabled={!!myTableId || !canAfford(t)} onClick={() => join(t.id)}>{canAfford(t) ? `Antre · pòt ${fmt(t.stake * t.size)}` : `Pa ase ${t.is_demo ? 'token demo' : 'token'}`}</button>
+                  </article>
+                );
+              })}
+            </div>
+          )}
+        </section>
+      </div>
+    );
+  }
+
   return (
     <Page size="wide">
       <TitleBar title="Kreye yon tab" />
       {myTableId && <Link className="banner" to={`/tab/${myTableId}`}>Ou deja chita sou yon tab. Tounen ladan l →</Link>}
       <div className="lobby-grid">
       <section className="stack-12 lobby-create">
+      {walletPick('seg')}
       <div className="seg" role="group" aria-label="Kantite jwè">
         {([2, 4] as const).map(n => <button key={n} className="choice" aria-pressed={size === n} onClick={() => setSize(n)}>{n} jwè</button>)}
       </div>
@@ -70,18 +193,20 @@ export default function Lobby() {
         <button className="choice" aria-pressed={mode === 'pwen'} onClick={() => setMode('pwen')}>Pa pwen</button>
       </div>
       <label className="field inline">Objektif
-        <select value={target} onChange={e => setTarget(Number(e.target.value))}>
+        <select value={custom ? 'custom' : target} onChange={e => { if (e.target.value === 'custom') setCustom(true); else { setCustom(false); setTarget(Number(e.target.value)); } }}>
           {(mode === 'pati' ? PATI_TARGETS : PWEN_TARGETS).map(v => <option key={v} value={v}>{goal(mode, v)}</option>)}
+          <option value="custom">Lòt kantite…</option>
         </select>
       </label>
-      <label className="field inline">Miz (token)
+      {custom && <label className="field inline">Kantite {mode === 'pati' ? 'pati' : 'pwen'}{customInput('')}</label>}
+      {custom && <p className={'sub' + (targetOk ? '' : ' red')}>Chwazi ant {targetHint}.</p>}
+      <label className="field inline">Miz ({unit})
         <input type="number" inputMode="numeric" min={1} value={stake} onChange={e => setStake(Math.max(0, Math.floor(Number(e.target.value) || 0)))} />
       </label>
-      {insufficient && <ErrorBox message={`Ou pa gen ase token. Ou genyen ${fmt(profile!.balance)}.`} />}
-      {insufficient && <Link className="btn navy-outline" to="/achte">+ Achte token</Link>}
+      {short}
       {error && <ErrorBox message={error} />}
-      <button className="btn primary big" disabled={busy || stake < 1 || insufficient || !!myTableId} onClick={create}>
-        {busy ? 'Tann…' : 'Kreye tab la'}
+      <button className="btn primary big" disabled={busy || stake < 1 || !targetOk || insufficient || !!myTableId} onClick={create}>
+        {busy ? 'Tann…' : demo ? 'Kreye tab demo a' : 'Kreye tab la'}
       </button>
       </section>
       <section className="stack-10">
@@ -89,13 +214,13 @@ export default function Lobby() {
       {loadError ? <ErrorBox message={loadError} /> : !list ? <Spinner /> : !list.length ? (
         <Empty>Pa gen tab k ap tann pou kounye a. Kreye youn!</Empty>
       ) : list.map(t => (
-        <div key={t.id} className="lobby-row">
+        <div key={t.id} className={'lobby-row' + (t.is_demo ? ' demo' : '')}>
           <Avatar name={t.names.filter(Boolean)[0] ?? '?'} />
           <div className="grow">
-            <b>{t.names.filter(Boolean)[0] ?? '…'}</b>
-            <div className="sub">{t.names.filter(Boolean).length}/{t.size} jwè · {goal(t.mode, t.target)} · {fmt(t.stake)} token</div>
+            <b>{t.names.filter(Boolean)[0] ?? '…'}</b> {t.is_demo && <DemoBadge small />}
+            <div className="sub">{t.names.filter(Boolean).length}/{t.size} jwè · {goal(t.mode, t.target)} · {fmt(t.stake)} {t.is_demo ? 'token demo' : 'token'}</div>
           </div>
-          <button className="btn primary small" disabled={!!myTableId} onClick={() => join(t.id)}>Antre</button>
+          <button className="btn primary small" disabled={!!myTableId || !canAfford(t)} onClick={() => join(t.id)}>Antre</button>
         </div>
       ))}
       </section>

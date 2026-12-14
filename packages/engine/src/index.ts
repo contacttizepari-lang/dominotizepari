@@ -9,8 +9,13 @@ export type Finish = 'tonbe' | 'doub' | 'kabes' | 'bloke';
 export interface Move { i: number; side: Side }
 
 export const POINTS: Record<Finish, number> = { tonbe: 2, doub: 4, kabes: 8, bloke: 4 };
-export const PATI_TARGETS = [1, 2, 3, 5] as const;
+/** Quick choices shown in the app. Any whole number inside the limits below is allowed. */
+export const PATI_TARGETS = [1, 2, 3, 5, 7] as const;
 export const PWEN_TARGETS = [10, 20, 30, 50, 100] as const;
+/** Custom target limits (same limits in supabase/schema.sql). */
+export const TARGET_LIMITS = { pati: [1, 15], pwen: [5, 200] } as const;
+export const validTarget = (mode: 'pati' | 'pwen', target: number) =>
+  Number.isInteger(target) && target >= TARGET_LIMITS[mode][0] && target <= TARGET_LIMITS[mode][1];
 
 export const pips = (t: Tile) => t[0] + t[1];
 export const isDouble = (t: Tile) => t[0] === t[1];
@@ -91,8 +96,7 @@ export class Match {
 
   constructor(o: MatchOptions) {
     if (o.players !== 2 && o.players !== 4) throw new Error('2 oswa 4 jwè');
-    const allowed: readonly number[] = o.mode === 'pati' ? PATI_TARGETS : PWEN_TARGETS;
-    if (!allowed.includes(o.target)) throw new Error('Objektif la pa bon');
+    if (!validTarget(o.mode, o.target)) throw new Error('Objektif la pa bon');
     this.n = o.players;
     this.mode = o.mode;
     this.target = o.target;
