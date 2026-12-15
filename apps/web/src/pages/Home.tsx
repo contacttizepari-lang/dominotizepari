@@ -8,6 +8,8 @@ import { useRanking, useWaitingTables } from '../lib/lobby';
 import { supabase } from '../lib/supabase';
 import { rpc } from '../lib/api';
 import { DemoBadge, DemoCard } from '../components/wallet';
+import { FriendsPanel } from '../components/friends-panel';
+import { avatarUrl } from '../lib/avatar';
 import { fmt, goal, LEDGER_LABEL, shortDate, signed } from '../lib/format';
 
 export default function Home() {
@@ -22,7 +24,7 @@ function HomeMobile() {
     <Page nav size="wide">
       <div className="home-head">
         <div className="who-am-i">
-          <Avatar name={name || '…'} tone="green" />
+          <Link to="/pwofil" aria-label="Pwofil mwen"><Avatar name={name || '…'} tone="green" src={avatarUrl(profile?.avatar_path)} /></Link>
           <div><div className="sub">Bonjou</div><div className="b">{name || '…'}</div></div>
         </div>
         <Logo size={18} />
@@ -49,11 +51,12 @@ function HomeMobile() {
           </Link>
         </div>
         <div className="grid-2 home-tiles">
-          <Link className="tile-link" to="/pwofil"><Icon name="stats" />Estatistik mwen</Link>
+          <Link className="tile-link" to="/pwofil"><Icon name="stats" />Pwofil ak estatistik</Link>
           <Link className="tile-link" to="/top10"><Icon name="trophy" />Top 10 jwè</Link>
           <Link className="tile-link" to="/istwa"><Icon name="clock" />Istwa token</Link>
           <Link className="tile-link" to="/reg"><Icon name="rules" />Règ jwèt la</Link>
         </div>
+        <FriendsPanel />
       </div>
     </Page>
   );
@@ -151,6 +154,7 @@ function HomeDesktop() {
 
       <aside className="dash-side">
         <DemoCard />
+        <FriendsPanel />
         <section className="panel">
           <div className="panel-head"><h2 className="h2">Top 10</h2><div className="grow" /><Link className="small" to="/top10">Wè tout →</Link></div>
           {!rows ? <Spinner /> : !rows.length ? <p className="muted small">Pèsonn poko genyen yon match.</p> : (

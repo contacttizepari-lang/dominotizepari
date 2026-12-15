@@ -13,6 +13,7 @@ import { FINISH_LABEL, fmt, goal } from '../lib/format';
 import { isMuted, setMuted, sounds } from '../lib/sound';
 import type { TableView } from '../lib/types';
 import { DemoBadge } from '../components/wallet';
+import { FriendsPanel } from '../components/friends-panel';
 
 /** Token unit for a table: demo tables pay in demo tokens. */
 const unitOf = (t: TableView) => (t.isDemo ? 'token demo' : 'token');
@@ -99,6 +100,7 @@ function Waiting({ t, reload }: { t: TableView; reload: () => Promise<void> }) {
       <div className="invite"><code>{link}</code></div>
       <button className="btn primary big" onClick={share}>Pataje lyen an</button>
       {msg && <div className="center small">{msg}</div>}
+      <FriendsPanel tableId={t.id} />
       <button className="btn outline" onClick={leave}>Kite tab la (ou jwenn miz ou tounen)</button>
     </Page>
   );

@@ -155,14 +155,14 @@ const Gate = ({ children }: { children: ReactNode }) => <div className="adm adm-
 
 const GROUPS: [string, [Tab, string, string][]][] = [
   ['KÒB', [['peman', 'cash', 'Peman'], ['retre', 'out', 'Retrè'], ['pake', 'box', 'Pakè ak pri']]],
-  ['JWÈ', [['jwe', 'users', 'Jwè'], ['ledger', 'list', 'Ledger'], ['ajiste', 'adj', 'Ajisteman']]],
+  ['JWÈ', [['jwe', 'users', 'Jwè'], ['ledger', 'list', 'Ledger'], ['ajiste', 'adj', 'Voye token']]],
   ['JWÈT', [['tab', 'grid', 'Tab an dirèk'], ['flag', 'alert', 'Sispèk']]],
   ['SISTÈM', [['parametr', 'gear', 'Paramèt'], ['odit', 'eye', 'Odit']]],
 ];
 const TITLES: Record<Tab, [string, string]> = {
   apesi: ['Apèsi', 'tout bagay an dirèk'], peman: ['Peman', 'MonCash ak NatCash'], retre: ['Retrè', 'Bazik MonCash'],
   pake: ['Pakè ak pri', 'pri token yo an HTG'], jwe: ['Jwè', 'kont yo'], ledger: ['Ledger', 'tout mouvman token'],
-  ajiste: ['Ajisteman', 'korije yon balans alamen'], tab: ['Tab an dirèk', 'tab k ap tann ak k ap jwe'],
+  ajiste: ['Voye token', 'voye oswa retire token alamen'], tab: ['Tab an dirèk', 'tab k ap tann ak k ap jwe'],
   flag: ['Sispèk', 'modèl pou verifye'], parametr: ['Paramèt', 'konfigirasyon platfòm lan'], odit: ['Odit', 'tout aksyon admin'],
 };
 
@@ -173,6 +173,7 @@ function Shell() {
   const [counts, setCounts] = useState<Counts>({ pay: 0, wd: 0, flags: 0 });
   const [q, setQ] = useState('');
   const [search, setSearch] = useState('');
+  const [sendTo, setSendTo] = useState<UserRow | null>(null);
   const bump = useCallback(() => setTick(t => t + 1), []);
 
   useEffect(() => {
@@ -190,7 +191,7 @@ function Shell() {
     return () => { on = false; clearInterval(t); };
   }, [tick]);
 
-  const go = (t: Tab) => { setTab(t); window.scrollTo(0, 0); };
+  const go = (t: Tab) => { if (t !== 'ajiste') setSendTo(null); setTab(t); window.scrollTo(0, 0); };
   const cnt: Partial<Record<Tab, [number, boolean]>> = { peman: [counts.pay, true], retre: [counts.wd, false], flag: [counts.flags, false] };
   const waiting = counts.pay + counts.wd + counts.flags;
   const [title, sub] = TITLES[tab];
@@ -235,9 +236,9 @@ function Shell() {
           {tab === 'peman' && <Payments bump={bump} />}
           {tab === 'retre' && <Withdrawals tick={tick} bump={bump} go={go} counts={counts} />}
           {tab === 'pake' && <Packs />}
-          {tab === 'jwe' && <Users initial={search} key={search} />}
+          {tab === 'jwe' && <Users initial={search} key={search} onSend={u => { setSendTo(u); go('ajiste'); }} />}
           {tab === 'ledger' && <Ledger />}
-          {tab === 'ajiste' && <Adjust />}
+          {tab === 'ajiste' && <Adjust preset={sendTo} key={sendTo?.id ?? 'none'} />}
           {tab === 'tab' && <LiveTables bump={bump} />}
           {tab === 'flag' && <Flags bump={bump} />}
           {tab === 'parametr' && <Settings />}
@@ -623,7 +624,7 @@ function QuickControls({ go, flags }: { go: (t: Tab) => void; flags: number }) {
 
 // ---------- Jwè, Ledger, Ajisteman ----------
 type UserRow = { id: string; name: string; email: string; phone: string | null; balance: number; demo_balance?: number; role: string; suspended: boolean; matches_played: number; matches_won: number };
-function Users({ initial }: { initial: string }) {
+function Users({ initial, onSend }: { initial: string; onSend: (u: UserRow) => void }) {
   const [q, setQ] = useState(initial);
   const [search, setSearch] = useState(initial);
   const { data, error, load } = useLoad<UserRow[]>('admin_users', { p_q: search, p_page: 0 });
@@ -637,6 +638,10 @@ function Users({ initial }: { initial: string }) {
     if (!password) return;
     try { await rpc('admin_reset_password', { p_user: u.id, p_password: password }); alert('Modpas la chanje.'); } catch (e) { alert((e as Error).message); }
   };
+  const clearProfile = async (u: UserRow) => {
+    if (!confirm(`Efase foto ak ti mesaj ${u.name}?`)) return;
+    try { await rpc('admin_clear_profile', { p_user: u.id }); alert('Foto ak mesaj la efase.'); } catch (e) { alert((e as Error).message); }
+  };
   return (
     <Card title="Jwè yo" extra={<form className="afilter" onSubmit={e => { e.preventDefault(); setSearch(q); }}><input placeholder="Non, imèl oswa telefòn" value={q} onChange={e => setQ(e.target.value)} /><button className="mb n">Chèche</button></form>}>
       {error ? <ErrorBox message={error} /> : !data ? <Spinner /> : !data.length ? <p className="empty">Pa jwenn pèsonn.</p> : (
@@ -648,8 +653,10 @@ function Users({ initial }: { initial: string }) {
               <td className="fine">{u.email}</td><td><b>{fmt(u.balance)}</b> tk</td><td className="fine">{fmt(Number(u.demo_balance ?? 0))}</td><td>{u.matches_played}</td><td>{u.matches_won}</td>
               <td>{u.role === 'admin' ? <span className="st review">admin</span> : <span className="fine">jwè</span>}</td>
               <td className="act">
+                <button className="mb g" onClick={() => onSend(u)}>Voye token</button>
                 <button className={'mb ' + (u.suspended ? 'g' : 'r')} onClick={() => suspend(u)}>{u.suspended ? 'Reaktive' : 'Sispann'}</button>
                 <button className="mb n" onClick={() => reset(u)}>Chanje modpas</button>
+                <button className="mb n" title="Efase foto ak ti mesaj pwofil la" onClick={() => clearProfile(u)}>Efase foto</button>
                 <button className="sq n" title="Kopye ID" aria-label="Kopye ID" onClick={() => navigator.clipboard.writeText(u.id)}><I n="copy" s={15} /></button>
               </td>
             </tr>))}
@@ -671,24 +678,106 @@ function Ledger() {
   );
 }
 
-function Adjust() {
-  const [f, setF] = useState({ userId: '', delta: '', reason: '' });
-  const [msg, setMsg] = useState('');
-  const submit = async () => {
-    setMsg('');
-    try {
-      const bal = await rpc<number>('admin_adjust', { p_user: f.userId.trim(), p_delta: Math.trunc(Number(f.delta)), p_reason: f.reason });
-      setMsg(`Fèt. Nouvo balans: ${fmt(Number(bal))}`); setF({ userId: '', delta: '', reason: '' });
-    } catch (e) { setMsg((e as Error).message); }
+const REASONS = ['Bonis', 'Konpansasyon', 'Peman manyèl konfime', 'Pri konkou', 'Korije yon erè'];
+const AMOUNTS = [50, 100, 500, 1000, 5000];
+
+/** Send tokens by hand to any player (real or demo), or take real tokens back. Every action is in the ledger and the audit log. */
+function Adjust({ preset }: { preset: UserRow | null }) {
+  const [q, setQ] = useState('');
+  const [search, setSearch] = useState('');
+  const [found, setFound] = useState<UserRow[] | null>(null);
+  const [user, setUser] = useState<UserRow | null>(preset);
+  const [mode, setMode] = useState<'send' | 'take'>('send');
+  const [wallet, setWallet] = useState<'real' | 'demo'>('real');
+  const [amount, setAmount] = useState('');
+  const [reason, setReason] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+
+  useEffect(() => {
+    if (!search) { setFound(null); return; }
+    let on = true;
+    rpc<UserRow[]>('admin_users', { p_q: search, p_page: 0 }).then(r => on && setFound(r ?? [])).catch(e => on && setMsg({ ok: false, text: (e as Error).message }));
+    return () => { on = false; };
+  }, [search]);
+  const refreshUser = async (id: string, name: string) => {
+    const r = await rpc<UserRow[]>('admin_users', { p_q: name, p_page: 0 }).catch(() => null);
+    const u = r?.find(x => x.id === id); if (u) setUser(u);
   };
+
+  const n = Math.floor(Number(amount) || 0);
+  const w = mode === 'take' ? 'real' : wallet;
+  const unit = w === 'demo' ? 'token demo' : 'token';
+  const ok = !!user && n >= 1 && n <= 1_000_000 && reason.trim().length >= 5 && !busy;
+  const submit = async () => {
+    if (!user) return;
+    const what = mode === 'send' ? `Voye ${fmt(n)} ${unit} bay ${user.name}?` : `Retire ${fmt(n)} token nan kont ${user.name}?`;
+    if (!confirm(`${what}\nRezon: ${reason.trim()}`)) return;
+    setBusy(true); setMsg(null);
+    try {
+      const bal = mode === 'send'
+        ? await rpc<number>('admin_send_tokens', { p_user: user.id, p_amount: n, p_wallet: w, p_reason: reason.trim() })
+        : await rpc<number>('admin_adjust', { p_user: user.id, p_delta: -n, p_reason: reason.trim() });
+      setMsg({ ok: true, text: `${mode === 'send' ? 'Voye' : 'Retire'}: ${fmt(n)} ${unit}. Nouvo balans ${w === 'demo' ? 'demo' : 'reyèl'} ${user.name}: ${fmt(Number(bal))}.` });
+      setAmount(''); setReason('');
+      void refreshUser(user.id, user.name);
+    } catch (e) { setMsg({ ok: false, text: (e as Error).message }); }
+    finally { setBusy(false); }
+  };
+
   return (
-    <Card title="Ajisteman alamen" className="narrow">
-      <p className="fine">Chak ajisteman ale nan ledger a ak nan odit la. Rezon an obligatwa. Ajisteman toujou sou token reyèl yo (pa token demo).</p>
-      <label className="afield">ID jwè<input value={f.userId} onChange={e => setF({ ...f, userId: e.target.value })} placeholder="Kopye l nan paj Jwè" /></label>
-      <label className="afield">Kantite (+ oswa −)<input type="number" value={f.delta} onChange={e => setF({ ...f, delta: e.target.value })} /></label>
-      <label className="afield">Rezon<input value={f.reason} onChange={e => setF({ ...f, reason: e.target.value })} /></label>
-      <button className="mb g big" disabled={!f.userId || !f.delta || f.reason.trim().length < 5} onClick={submit}>Anrejistre</button>
-      <Msg text={msg} />
+    <Card title="Voye token bay yon jwè" className="narrow">
+      <p className="fine">Chak voye oswa retire ale nan ledger a ak nan odit la, ak non ou. Rezon an obligatwa.</p>
+      {!user ? (
+        <>
+          <form className="afilter" onSubmit={e => { e.preventDefault(); setSearch(q.trim()); }}>
+            <input placeholder="Chèche jwè: non, imèl oswa telefòn" value={q} onChange={e => setQ(e.target.value)} autoFocus />
+            <button className="mb n">Chèche</button>
+          </form>
+          {found && (!found.length ? <p className="empty">Pa jwenn pèsonn.</p> : (
+            <div className="pick-list">
+              {found.slice(0, 8).map(u => (
+                <button key={u.id} className="pick-row" onClick={() => { setUser(u); setMsg(null); }}>
+                  <Avatar name={u.name} tone={tone(u.name)} />
+                  <span className="grow"><b>{u.name}</b><span className="fine"> {u.email}</span></span>
+                  <span className="fine">{fmt(u.balance)} tk · {fmt(Number(u.demo_balance ?? 0))} demo</span>
+                </button>
+              ))}
+            </div>
+          ))}
+        </>
+      ) : (
+        <>
+          <div className="pick-row sel">
+            <Avatar name={user.name} tone={tone(user.name)} />
+            <span className="grow"><b>{user.name}</b>{user.suspended && <span className="st failed"> sispann</span>}<div className="fine">{user.email}</div></span>
+            <span className="right"><b>{fmt(user.balance)}</b> <span className="fine">reyèl</span><div className="fine">{fmt(Number(user.demo_balance ?? 0))} demo</div></span>
+            <button className="sq n" aria-label="Chwazi yon lòt jwè" title="Chwazi yon lòt jwè" onClick={() => { setUser(null); setMsg(null); }}><I n="x" s={16} /></button>
+          </div>
+          <div className="aseg" role="group" aria-label="Aksyon">
+            <button aria-pressed={mode === 'send'} onClick={() => setMode('send')}>Voye token</button>
+            <button aria-pressed={mode === 'take'} onClick={() => setMode('take')}>Retire token</button>
+          </div>
+          {mode === 'send' ? (
+            <div className="aseg" role="group" aria-label="Ki token">
+              <button aria-pressed={wallet === 'real'} onClick={() => setWallet('real')}>Token reyèl</button>
+              <button aria-pressed={wallet === 'demo'} onClick={() => setWallet('demo')}>Token demo</button>
+            </div>
+          ) : <p className="fine">Retire se sèlman sou token reyèl yo. Jwè a pa ka tonbe anba 0.</p>}
+          <label className="afield">Kantite ({unit})
+            <input type="number" inputMode="numeric" min={1} max={1000000} value={amount} onChange={e => setAmount(e.target.value)} placeholder="Egz: 500" />
+          </label>
+          <div className="achips">{AMOUNTS.map(a => <button key={a} className={'mb ' + (n === a ? 'g' : 'n')} onClick={() => setAmount(String(a))}>{fmt(a)}</button>)}</div>
+          <label className="afield">Rezon
+            <input value={reason} maxLength={200} onChange={e => setReason(e.target.value)} placeholder="Egz: Bonis lansman" />
+          </label>
+          <div className="achips">{REASONS.map(r => <button key={r} className="mb n" onClick={() => setReason(r)}>{r}</button>)}</div>
+          <button className={'mb big ' + (mode === 'send' ? 'g' : 'r')} disabled={!ok} onClick={submit}>
+            {busy ? 'Tann…' : mode === 'send' ? `Voye ${n ? fmt(n) : ''} ${unit} bay ${user.name}` : `Retire ${n ? fmt(n) : ''} token nan kont ${user.name}`}
+          </button>
+        </>
+      )}
+      {msg && <p className={'amsg' + (msg.ok ? '' : ' err')} role="status">{msg.text}</p>}
     </Card>
   );
 }

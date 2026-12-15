@@ -3,6 +3,7 @@ import { Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import { useSession } from './lib/session';
 import { InstallPrompt, OfflineBanner, Page, Spinner } from './components/ui';
 import { AppFrame } from './components/frame';
+import { InviteToasts } from './components/invites';
 import Landing from './pages/Landing';
 import { Login, Signup } from './pages/Auth';
 import Home from './pages/Home';
@@ -17,6 +18,7 @@ const History = lazy(() => import('./pages/History'));
 const Withdraw = lazy(() => import('./pages/Withdraw'));
 const Rules = lazy(() => import('./pages/Rules'));
 const Admin = lazy(() => import('./pages/Admin'));
+const Friends = lazy(() => import('./pages/Friends'));
 
 function Private({ children }: { children: ReactNode }) {
   const { session, loading } = useSession();
@@ -47,10 +49,12 @@ export default function App() {
           <Route path="/pwofil" element={f(<Stats />)} />
           <Route path="/top10" element={f(<Top10 />)} />
           <Route path="/istwa" element={f(<History />)} />
+          <Route path="/zanmi" element={f(<Friends />)} />
           <Route path="/admin" element={p(<Admin />)} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
       </Suspense>
+      <InviteToasts />
       <InstallPrompt />
     </>
   );

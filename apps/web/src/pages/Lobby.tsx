@@ -30,6 +30,9 @@ export default function Lobby() {
   const [params] = useSearchParams();
   // Which wallet pays the stake: real tokens or demo (practice) tokens. /jwe?demo=1 opens on demo.
   const [demo, setDemo] = useState(params.get('demo') === '1');
+  // /jwe?envite=<id>&non=<name>: from the Friends page, invite that friend once the table exists.
+  const inviteId = params.get('envite');
+  const inviteName = params.get('non') ?? '';
 
   const [loadError, setLoadError] = useState('');
   useEffect(() => {
@@ -82,6 +85,7 @@ export default function Lobby() {
     setError(''); setBusy(true);
     try {
       const id = await rpc<string>('table_create', { p_size: size, p_mode: mode, p_target: target, p_stake: stake, p_demo: demo });
+      if (inviteId) await rpc('table_invite', { p_table: id, p_friend: inviteId }).catch(() => undefined);
       await refreshMyTable();
       nav(`/tab/${id}`);
     } catch (e) { setError((e as Error).message); } finally { setBusy(false); }
@@ -103,6 +107,7 @@ export default function Lobby() {
             <p className="sub">Chwazi fason w vle jwe, epi envite zanmi w.</p>
           </div>
           {myTableId && <Link className="banner" to={`/tab/${myTableId}`}>Ou deja chita sou yon tab. Tounen ladan l →</Link>}
+          {inviteId && !myTableId && <p className="ok-box">Kreye tab la, n ap envite <b>{inviteName}</b> otomatikman.</p>}
           <div className="cap">Ak ki token</div>
           {walletPick('seg square')}
           <div className="cap">Kantite jwè</div>
@@ -179,11 +184,12 @@ export default function Lobby() {
   }
 
   return (
-    <Page size="wide">
+    <Page size="wide" nav>
       <TitleBar title="Kreye yon tab" />
       {myTableId && <Link className="banner" to={`/tab/${myTableId}`}>Ou deja chita sou yon tab. Tounen ladan l →</Link>}
       <div className="lobby-grid">
       <section className="stack-12 lobby-create">
+      {inviteId && !myTableId && <p className="ok-box">Kreye tab la, n ap envite <b>{inviteName}</b> otomatikman.</p>}
       {walletPick('seg')}
       <div className="seg" role="group" aria-label="Kantite jwè">
         {([2, 4] as const).map(n => <button key={n} className="choice" aria-pressed={size === n} onClick={() => setSize(n)}>{n} jwè</button>)}

@@ -61,6 +61,9 @@ psql tize_test -f supabase/schema.sql
 psql tize_test -f supabase/tests/game_test.sql       # 80 matches, timer, money, admin, RLS
 psql tize_test -f supabase/tests/bazik_test.sql      # Bazik payments and withdrawals
 psql tize_test -f supabase/tests/demo_test.sql       # demo wallet and demo tables
+psql tize_test -f supabase/tests/friends_test.sql    # friends, online, table invitations
+psql tize_test -f supabase/tests/profile_test.sql    # profile: photo path, name change, phone
+psql tize_test -f supabase/tests/admin_send_test.sql # admin sends real or demo tokens
 ```
 
 ## 4. Deploy
@@ -104,6 +107,18 @@ Kouri `supabase/patch-04-settings.sql` nan SQL Editor (apre patch-02 ak patch-03
 ## 8. Token demo ak token reyèl (patch-06)
 
 Kouri `supabase/patch-06-demo.sql` nan SQL Editor (apre patch-05). Chak jwè gen 2 bous apa: **token reyèl** (`balance`, sa li achte, mize, genyen, retire) ak **token demo** (`demo_balance`, pou pratike). Yon tab demo (`game_tables.is_demo`) pran ak peye token demo sèlman: pa gen komisyon, match yo pa konte nan estatistik ak Top 10, epi token demo pa janm ka retire, achte, ajiste oswa melanje ak token reyèl. Chak nouvo kont resevwa `demo_bonus` token demo; jwè yo ka rechaje jiska kantite sa a yon fwa chak èdtan (`demo_refill`). Jwè ki te deja la yo resevwa token demo yo lè patch la kouri. Paramèt `demo_mode` pa sèvi ankò.
+
+## 9. Zanmi, online ak envitasyon (patch-07)
+
+Kouri `supabase/patch-07-friends.sql` nan SQL Editor (apre patch-06). Jwè yo ka chèche yon lòt jwè pa non, voye demand ami, aksepte oswa refize. Yon zanmi wè lè w online (app la di "m la" chak 45 segonn; ou online pandan 90 segonn apre sa), si w ap jwe, oswa si w ap tann sou yon tab. Moun ki pa zanmi w pa wè anyen. Lè w chita sou yon tab k ap tann, ou ka envite zanmi w; yo resevwa yon notifikasyon sou nenpòt paj, epi "Antre" chita yo sou tab la ak menm règ miz ak lobi a. Patch sa a pa touche token yo.
+
+## 10. Pwofil jwè (patch-08)
+
+Kouri `supabase/patch-08-profile.sql` nan SQL Editor (apre patch-07). Li kreye depo foto "avatars" nan Supabase Storage (1 MB maks, JPG/PNG/WEBP; app la retresi foto a 320×320 anvan l voye l), ak règ pou chak jwè ka ekri sèlman nan pwòp dosye pa l. Sou paj Pwofil la, jwè a ka mete yon foto, chanje non itilizatè l (yon fwa chak 30 jou, pa pandan l sou yon tab), vil li, yon ti mesaj (120 karaktè) ak nimewo telefòn li. Admin ka efase foto ak mesaj yon jwè nan Jwè yo ("Efase foto"). Foto yo piblik pou moun ki gen lyen an.
+
+## 11. Admin voye token (patch-09)
+
+Kouri `supabase/patch-09-admin-send.sql` nan SQL Editor (apre patch-08). Nan panèl admin lan, "Voye token": chèche jwè a pa non, imèl oswa telefòn, chwazi token reyèl oswa token demo, kantite a (1 a 1 000 000) ak yon rezon, epi konfime. Ou ka retire token reyèl tou. Bouton "Voye token" la sou chak liy nan paj Jwè yo tou. Chak voye ale nan ledger a ak nan odit la ak non admin lan.
 
 ## Security model
 

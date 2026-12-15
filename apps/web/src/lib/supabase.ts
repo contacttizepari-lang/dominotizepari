@@ -19,5 +19,10 @@ export interface Profile {
   tokens_staked: number;
   tokens_won: number;
   daily_stake_limit: number | null;
+  avatar_path?: string | null;
+  city?: string | null;
+  bio?: string | null;
+  name_changed_at?: string | null;
+  created_at?: string;
   self_excluded_until: string | null;
 }

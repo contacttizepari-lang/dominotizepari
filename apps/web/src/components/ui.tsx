@@ -1,5 +1,7 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { Link, NavLink } from 'react-router-dom';
+import { useFriends } from '../lib/friends';
+import { NAV_ICONS } from './nav-icons';
 
 export const Logo = ({ size = 22 }: { size?: number }) => (
   <div className="logo" style={{ fontSize: size }}>Tize <span>Pari</span></div>
@@ -29,7 +31,8 @@ export function PhotoHeader({ back, label = 'Tounen' }: { back?: string; label?:
 }
 
 /** Initials in a circle. */
-export function Avatar({ name, tone = 'light' }: { name: string; tone?: 'blue' | 'green' | 'gold' | 'pink' | 'light' }) {
+export function Avatar({ name, tone = 'light', src }: { name: string; tone?: 'blue' | 'green' | 'gold' | 'pink' | 'light'; src?: string }) {
+  if (src) return <img className={'avatar photo ' + tone} src={src} alt="" loading="lazy" />;
   const parts = name.trim().split(/\s+/);
   // "Jean Paul" → JP, "TiJo" → TJ, "Marie" → M
   const caps = name.trim().slice(1).match(/[A-ZÀ-Ý]/);
@@ -68,11 +71,21 @@ export function Page({ children, nav = false, className = '', size = 'medium' }:
 }
 
 export function BottomNav() {
-  const items = [['/akey', 'Akèy'], ['/jwe', 'Jwe'], ['/top10', 'Top 10'], ['/pwofil', 'Pwofil']] as const;
+  const items = [['/akey', 'Akèy'], ['/jwe', 'Jwe'], ['/zanmi', 'Zanmi'], ['/top10', 'Top 10'], ['/pwofil', 'Pwofil']] as const;
+  const { incoming, invites } = useFriends();
+  const badge = incoming + invites.length;
   return (
     <nav className="bottom-nav" aria-label="Meni">
       <Link className="nav-logo" to="/akey" aria-label="Tize Pari"><Logo /></Link>
-      {items.map(([to, label]) => <NavLink key={to} to={to}>{label}</NavLink>)}
+      {items.map(([to, label]) => (
+        <NavLink key={to} to={to} aria-label={to === '/zanmi' && badge > 0 ? `${label}, ${badge} nouvo` : undefined}>
+          <span className="nav-ic">
+            <svg viewBox="0 0 24 24" aria-hidden>{NAV_ICONS[to]}</svg>
+            {to === '/zanmi' && badge > 0 && <span className="count-badge">{badge > 9 ? '9+' : badge}</span>}
+          </span>
+          <span className="nav-label">{label}</span>
+        </NavLink>
+      ))}
     </nav>
   );
 }

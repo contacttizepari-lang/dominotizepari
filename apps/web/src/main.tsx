@@ -12,6 +12,7 @@ import './styles.css';
 import App from './App';
 import { SessionProvider } from './lib/session';
 import { GameProvider } from './lib/game';
+import { FriendsProvider } from './lib/friends';
 
 registerSW({ immediate: true });
 
@@ -20,7 +21,9 @@ createRoot(document.getElementById('root')!).render(
     <BrowserRouter>
       <SessionProvider>
         <GameProvider>
-          <App />
+          <FriendsProvider>
+            <App />
+          </FriendsProvider>
         </GameProvider>
       </SessionProvider>
     </BrowserRouter>

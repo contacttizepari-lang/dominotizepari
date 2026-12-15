@@ -78,7 +78,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       await rpc('record_login', { p_device: deviceId() ?? null }).catch(() => undefined);
       await refresh();
     },
-    logout: async () => { await supabase.auth.signOut(); setProfile(null); },
+    logout: async () => { await rpc('presence_off').catch(() => undefined); await supabase.auth.signOut(); setProfile(null); },
   }), [session, profile, loading, refresh]);
 
   return <SessionCtx.Provider value={value}>{children}</SessionCtx.Provider>;
