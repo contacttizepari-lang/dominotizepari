@@ -2,11 +2,14 @@ import { useEffect, useState } from 'react';
 import { Avatar, Empty, ErrorBox, Page, Spinner, TitleBar } from '../components/ui';
 import { supabase } from '../lib/supabase';
 import { fmt } from '../lib/format';
+import { ProBadge, usePros } from '../lib/pro';
+import { toneOf } from './Home';
 
 interface Row { rank: number; name: string; matches_won: number }
 
 export default function Top10() {
   const [rows, setRows] = useState<Row[] | null>(null);
+  const pro = usePros([], (rows ?? []).map(r => r.name));
   const [me, setMe] = useState<Row | null>(null);
   const [error, setError] = useState('');
   const load = async () => {
@@ -18,30 +21,30 @@ export default function Top10() {
   };
   useEffect(() => { void load(); }, []);
   return (
-    <Page nav>
+    <Page nav className="v3-top">
       <TitleBar title="Top 10 jwè" />
       <div className="small muted">Klase selon match genyen</div>
       {error ? <ErrorBox message={error} retry={load} /> : !rows ? <Spinner /> : !rows.length ? <Empty>Pèsonn poko genyen yon match. Se ou ki ka premye a!</Empty> : (<>
-        <div className="podium">
+        <div className="podium3">
           {[1, 0, 2].map(k => rows[k] ? (
-            <div key={k} className={'podium-col p' + (k + 1)}>
-              {k === 0 && <span className="crown" aria-hidden>♛</span>}
-              <Avatar name={rows[k]!.name} tone={k === 0 ? 'green' : 'blue'} />
-              <div className="podium-name">{rows[k]!.name}</div>
-              <div className="podium-step"><b>{rows[k]!.rank}</b><span>{fmt(rows[k]!.matches_won)}</span></div>
+            <div key={k} className={'pd3 p' + (k + 1)}>
+              {k === 0 && <span className="crown3" aria-hidden>♛</span>}
+              <span className={'av-ring' + (pro.name(rows[k]!.name) ? ' pro' : '')}><Avatar name={rows[k]!.name} tone={k === 0 ? 'gold' : toneOf(rows[k]!.name)} /></span>
+              <div className="pd3-name">{rows[k]!.name}</div>
+              {pro.name(rows[k]!.name) && <ProBadge />}
+              <div className="pd3-step"><b>{rows[k]!.rank}</b><span>{fmt(rows[k]!.matches_won)} genyen</span></div>
             </div>
-          ) : <div key={k} className="podium-col empty" />)}
+          ) : <div key={k} className="pd3 empty" />)}
         </div>
-        {rows.length > 3 && <table className="t">
-          <thead><tr><th scope="col" style={{ width: '14%' }}>#</th><th scope="col" style={{ width: '56%' }}>Jwè</th><th scope="col" style={{ width: '30%' }}>Genyen</th></tr></thead>
-          <tbody>
+        {rows.length > 3 && (
+          <section className="card3 rank-list3">
             {rows.slice(3).map(r => (
-              <tr key={r.rank}><th scope="row" className={r.rank <= 3 ? 'green' : ''}>{r.rank}</th><td>{r.name}</td><td>{fmt(r.matches_won)}</td></tr>
+              <div key={r.rank} className="rank3"><span className="rk">{r.rank}</span><Avatar name={r.name} tone={toneOf(r.name)} /><span className="grow">{r.name}{pro.name(r.name) && <> <ProBadge /></>}</span><b>{fmt(r.matches_won)}</b></div>
             ))}
-          </tbody>
-        </table>}
+          </section>
+        )}
       </>)}
-      {me && <div className="me-rank sticky-bottom"><span>#{me.rank} · Ou ({me.name})</span><span>{fmt(me.matches_won)}</span></div>}
+      {me && <div className="rank3 me sticky-bottom me3"><span className="rk">{me.rank}</span><Avatar name={me.name} tone="gold" /><span className="grow">Ou menm ({me.name})</span><b>{fmt(me.matches_won)}</b></div>}
     </Page>
   );
 }

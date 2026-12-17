@@ -14,6 +14,9 @@ import { isMuted, setMuted, sounds } from '../lib/sound';
 import type { TableView } from '../lib/types';
 import { DemoBadge } from '../components/wallet';
 import { FriendsPanel } from '../components/friends-panel';
+import { EMOJIS, EmojiBubble, EmojiPicker, useTableEmotes } from '../lib/emotes';
+import { V3Icon } from '../components/v3';
+import { HtgValue, ProBadge, ProCheer, ProWelcome, usePros } from '../lib/pro';
 
 /** Token unit for a table: demo tables pay in demo tokens. */
 const unitOf = (t: TableView) => (t.isDemo ? 'token demo' : 'token');
@@ -37,8 +40,31 @@ export default function TablePage() {
   }
   if (view.seat < 0) return <Invite t={view} reload={reload} />;
   if (view.finished) return <MatchEnd t={view} />;
-  if (view.started) return <Game t={view} online={online} reload={reload} />;
+  if (view.started) return <><Game t={view} online={online} reload={reload} /><ProWelcome tableId={view.id} round={view.round} names={view.names} seat={view.seat} /></>;
   return <Waiting t={view} reload={reload} />;
+}
+
+// ----------------------------------------------------------------- table seen before the match (v3)
+/** The wooden table with every seat on the rim: you at the bottom, the others around. */
+function SeatsTable({ t, pro, center }: { t: TableView; pro: { name: (n?: string | null) => boolean }; center: React.ReactNode }) {
+  const n = t.size;
+  const me = t.seat >= 0 ? t.seat : 0;
+  const spot = (k: number) => (n === 2 ? (k === 0 ? 'bottom' : 'top') : (['bottom', 'right', 'top', 'left'][k] ?? 'top'));
+  return (
+    <section className={'g3-table wait n' + n}>
+      <div className="g3-felt wait-felt">{center}</div>
+      {Array.from({ length: n }, (_, k) => {
+        const i = (me + k) % n;
+        const name = t.names[i];
+        return (
+          <div key={i} className={`rim-seat ${spot(k)}${name ? '' : ' empty'}${name && pro.name(name) ? ' pro' : ''}`}>
+            <div className="rs-av">{name ? <Avatar name={name} tone={i === t.seat ? 'gold' : toneOf(name)} /> : <span className="seat-empty" aria-hidden>+</span>}</div>
+            <div className="rs-name">{name ? <>{name}{i === t.seat ? ' (ou)' : ''}{pro.name(name) && <> <ProBadge /></>}</> : 'Ap tann…'}</div>
+          </div>
+        );
+      })}
+    </section>
+  );
 }
 
 // ----------------------------------------------------------------- invite link
@@ -50,17 +76,17 @@ function Invite({ t, reload }: { t: TableView; reload: () => Promise<void> }) {
     return <Page size="narrow"><h1 className="h1">Tab sa a pa disponib</h1><p className="muted">Match la deja kòmanse.</p><Link className="btn primary big" to="/jwe">Gade lòt tab yo</Link></Page>;
   }
   const players = t.names.filter(Boolean);
+  const pro = usePros([], t.names);
+  const short = !!profile && (t.isDemo ? profile.demo_balance : profile.balance) < t.stake;
   return (
-    <Page size="narrow">
+    <Page size="narrow" className="wait3">
       <TitleBar title="Envitasyon" to="/jwe" label="Tab yo" />
-      <div className="card">
-        <div className="b">{players.join(', ')} {t.isDemo && <DemoBadge small />}</div>
-        <div className="sub">{players.length}/{t.size} jwè · {goal(t.mode, t.target)} · miz {fmt(t.stake)} {unitOf(t)}</div>
-      </div>
+      <span className="info-pill3 solo">{t.isDemo && <><DemoBadge small /> </>}{t.size} jwè · {goal(t.mode, t.target)} · miz {fmt(t.stake)} {unitOf(t)}</span>
+      <SeatsTable t={t} pro={pro} center={<div className="wf-center"><small>{players.length}/{t.size} jwè chita</small><b>Vin jwe!</b><span>Pòt la: {fmt(t.stake * t.size)} {unitOf(t)}</span></div>} />
       {t.isDemo && <p className="wallet-note">Tab demo: miz la se token demo. Pa gen kòb reyèl sou tab sa a.</p>}
-      {profile && (t.isDemo ? profile.demo_balance : profile.balance) < t.stake && <ErrorBox message={`Ou pa gen ase ${unitOf(t)} pou tab sa a.`} />}
+      {short && <ErrorBox message={`Ou pa gen ase ${unitOf(t)} pou tab sa a.`} />}
       {error && <ErrorBox message={error} />}
-      <button className="btn primary big" onClick={async () => {
+      <button className="btn v3 big3" onClick={async () => {
         const e = await act('table_join', { p_table: t.id }); setError(e);
         if (!e) { await refreshMyTable(); await reload(); }
       }}>Antre ({fmt(t.stake)} {unitOf(t)})</button>
@@ -88,20 +114,27 @@ function Waiting({ t, reload }: { t: TableView; reload: () => Promise<void> }) {
     nav('/jwe');
   };
   const seated = t.names.filter(Boolean).length;
+  const pro = usePros([], t.names);
+  const pros = t.names.filter((n): n is string => !!n && pro.name(n));
   return (
-    <Page size="narrow">
+    <Page size="narrow" className="wait3">
       {t.isDemo && <div className="demo-banner">TAB DEMO · token demo sèlman</div>}
-      <div className="row-between small"><span>{goal(t.mode, t.target)} · miz {fmt(t.stake)} {unitOf(t)}</span><span>pòt {fmt(t.pot)}</span></div>
-      <h1 className="h1">Ap tann jwè ({seated}/{t.size})</h1>
-      <div className="seats">
-        {t.names.map((n, i) => <div key={i} className={'seat-chip' + (n ? '' : ' empty')}>{n ? n + (i === t.seat ? ' (ou)' : '') : 'Ap tann…'}</div>)}
+      <div className="g3-bar">
+        <Link className="round-btn" to="/akey" aria-label="Akèy" title="Ou rete chita sou tab la"><V3Icon n="back" s={20} /></Link>
+        <span className="info-pill3">{goal(t.mode, t.target)} · miz {fmt(t.stake)} · <b className="gold">pòt {fmt(t.pot)}</b></span>
       </div>
-      <p className="muted">Match la ap kòmanse lè tout plas yo plen. Voye lyen an bay zanmi w:</p>
-      <div className="invite"><code>{link}</code></div>
-      <button className="btn primary big" onClick={share}>Pataje lyen an</button>
-      {msg && <div className="center small">{msg}</div>}
+      <ProCheer names={pros} me={t.names[t.seat]} />
+      <SeatsTable t={t} pro={pro} center={
+        <div className="wf-center"><small>Ap tann jwè</small><b>{seated}/{t.size}</b><span>Match la kòmanse lè tout plas yo plen</span></div>
+      } />
+      <div className="card3 share3">
+        <div className="sec-head"><h3>Envite moun</h3></div>
+        <div className="invite"><code>{link}</code></div>
+        <button className="btn v3 big3" onClick={share}>Pataje lyen an</button>
+        {msg && <div className="center small">{msg}</div>}
+      </div>
       <FriendsPanel tableId={t.id} />
-      <button className="btn outline" onClick={leave}>Kite tab la (ou jwenn miz ou tounen)</button>
+      <button className="btn v3 ghost big3" onClick={leave}>Kite tab la (ou jwenn miz ou tounen)</button>
     </Page>
   );
 }
@@ -121,6 +154,9 @@ function Game({ t, online, reload }: { t: TableView; online: boolean; reload: ()
   const desktop = useIsDesktop();
   const myTurn = t.turn === t.seat && !t.result;
   const prev = useRef({ chain: 0, passed: 0, myTurn: false, round: 0 });
+  const emo = useTableEmotes(t.id, t.seat);
+  const pro = usePros([], t.names);
+  const proTag = (i: number) => (pro.name(t.names[i]) ? <> <ProBadge /></> : null);
 
   // Sounds and vibration
   useEffect(() => {
@@ -146,157 +182,56 @@ function Game({ t, online, reload }: { t: TableView; online: boolean; reload: ()
   };
 
   const n = t.size;
-  // Corners: you bottom-left, then turn order bottom-right, top-right, top-left. 2 players: bottom-left & top-right.
-  const spots = n === 2 ? ['bl', 'tr'] : ['bl', 'br', 'tr', 'tl'];
-  const corner = (k: number) => {
-    const i = (t.seat + k) % n;
-    const score = t.scores?.[i] ?? 0;
-    const active = t.turn === i && !t.result;
-    const passed = !t.result && t.passed?.includes(i);
+  const ends = t.chain?.length ? [t.chain[0]![0], t.chain[t.chain.length - 1]![1]] : null;
+  // Around the table: the next player sits on your right, then across, then on your left (2 players: across).
+  const others = Array.from({ length: n - 1 }, (_, k) => (t.seat + 1 + k) % n);
+  const spotOf = (k: number) => (n === 2 ? 'top' : (['right', 'top', 'left'][k] ?? 'top'));
+  const scoreOf = (i: number) => { const sc = t.scores?.[i] ?? 0; return t.mode === 'pwen' ? `${sc} pwen` : <><Tally value={sc} /> {sc}/{t.target}</>; };
+  const rimSeat = (i: number, k: number) => {
+    const name = t.names[i] ?? '…';
+    const count = t.counts?.[i] ?? 0;
     return (
-      <div key={k} className={`corner ${spots[k]}${active ? ' turn' : ''}`}>
-        <div className="who">{t.names[i]}{i === t.seat ? ' (ou)' : ''}</div>
-        <div className="mark">{t.mode === 'pwen' ? `${score} pwen` : <><Tally value={score} /> {score}/{t.target}</>}</div>
-        <small>{t.counts?.[i] ?? 0} domino</small>
-        {passed && <b className="pase">Pase!</b>}
+      <div key={i} className={`rim-seat ${spotOf(k)}${t.turn === i && !t.result ? ' turn' : ''}${pro.name(t.names[i]) ? ' pro' : ''}`}>
+        <div className="rs-av">
+          <Avatar name={name} tone={toneOf(name)} />
+          {!t.result && t.passed?.includes(i) && <b className="pase">Pase!</b>}
+          <EmojiBubble b={emo.bubbles[i]} />
+        </div>
+        <div className="rs-name">{name}{proTag(i)}</div>
+        <div className="rs-score">{scoreOf(i)}</div>
+        <div className="backs" aria-label={`${count} domino`}>{Array.from({ length: Math.min(count, 9) }, (_, j) => <i key={j} />)}</div>
       </div>
     );
   };
-  const at = (spot: string) => { const k = spots.indexOf(spot); return k >= 0 ? corner(k) : null; };
-  const top = [at('tl'), at('tr')];
-  const bottom = [at('bl'), at('br')];
-  const ends = t.chain?.length ? [t.chain[0]![0], t.chain[t.chain.length - 1]![1]] : null;
-
-  if (desktop) {
-    const mark = (i: number) => { const sc = t.scores?.[i] ?? 0; return t.mode === 'pwen' ? `${sc} pwen` : <><Tally value={sc} /> {sc}/{t.target}</>; };
-    const opp = (i: number) => {
-      const name = t.names[i] ?? '…';
-      const active = t.turn === i && !t.result;
-      const count = t.counts?.[i] ?? 0;
-      return (
-        <div key={i} className={'opp' + (active ? ' turn' : '')}>
-          <Avatar name={name} tone={toneOf(name)} />
-          <div>
-            <div className="opp-name">{name}</div>
-            <div className="opp-mark">{mark(i)}</div>
-            <div className="backs" aria-label={`${count} domino`}>{Array.from({ length: Math.min(count, 9) }, (_, k) => <i key={k} />)}<span>{count}</span></div>
-          </div>
-          {!t.result && t.passed?.includes(i) && <b className="pase">Pase!</b>}
-        </div>
-      );
-    };
-    const others = Array.from({ length: n - 1 }, (_, k) => (t.seat + 1 + k) % n);
-    const passedNames = (t.passed ?? []).map(i => t.names[i]).filter(Boolean).join(', ');
-    const frac = left === null ? 0 : Math.min(1, left / 45);
-    const order = t.names.map((nm, i) => ({ nm, i, s: t.scores?.[i] ?? 0 })).sort((a, b) => b.s - a.s);
-    return (
-      <div className="game-desk">
-        <div className="gd-main">
-          <header className="gd-top">
-            <Link className="back" to="/akey" title="Match la ap kontinye; w ap ka tounen">← Akèy</Link>
-            <div className="gd-pills">
-              <span className="pill">{n} jwè · {goal(t.mode, t.target)}</span>
-              {t.isDemo && <DemoBadge />}
-              <span className="pill">Miz {fmt(t.stake)} {unitOf(t)}</span>
-              <span className="pill live"><i />Pati #{t.round ?? 1} ap jwe</span>
-            </div>
-            <button className="icon-btn" aria-pressed={muted} aria-label={muted ? 'Mete son' : 'Koupe son'} onClick={() => { setMuted(!muted); setMute(!muted); }}>{muted ? '🔇' : '🔊'}</button>
-          </header>
-          {!online && <div className="offline">N ap rekonekte… Plas ou kenbe.</div>}
-          <section className="gd-felt">
-            <div className={'gd-opps n' + others.length}>{others.map(opp)}</div>
-            <div className="gd-board">
-              <div className="watermark" aria-hidden>TIZE PARI</div>
-              {t.result ? <RoundReveal t={t} /> : <Board chain={t.chain ?? []} first={t.first ?? 0} highlight={selected !== null} />}
-            </div>
-            <div className="gd-foot">
-              <span className="pill dark">Pil la: {t.stock ?? 0}{passedNames ? ` · Pase: ${passedNames}` : ''}</span>
-              {ends && <span className="pill dark">Bout yo: <b className="green">{ends[0]}</b> &amp; <b className="gold">{ends[1]}</b></span>}
-            </div>
-          </section>
-          <section className="gd-bottom">
-            <div className="gd-me">
-              <div className={'timer' + (myTurn ? ' mine' : '')} style={{ ['--f' as string]: frac }}><span>{left ?? '–'}s</span></div>
-              <div>
-                <div className="h2">{t.result ? 'Pwochen pati a ap kòmanse…' : myTurn ? 'Se tou pa w!' : `Tou ${t.names[t.turn ?? 0]}`}</div>
-                <div className="sub">{t.names[t.seat]} (ou) · {t.mode === 'pwen' ? `${t.scores?.[t.seat] ?? 0} pwen` : `${t.scores?.[t.seat] ?? 0}/${t.target}`}</div>
-                <div className="sub">{(t.hand ?? []).length} domino nan men w</div>
-              </div>
-            </div>
-            <div className="gd-hand">
-              {selected !== null && ends && (
-                <div className="choose-end">
-                  <button className="btn end0 small" onClick={() => play(selected, 'L')}>← Sou {ends[0]}</button>
-                  <button className="btn end1 small" onClick={() => play(selected, 'R')}>Sou {ends[1]} →</button>
-                </div>
-              )}
-              <div className="hand">
-                {(t.hand ?? []).map((d, i) => {
-                  const ok = (t.moves ?? []).some(m => m.i === i);
-                  return (
-                    <button key={`${d[0]}-${d[1]}-${i}`} className={'hand-tile' + (ok ? ' legal' : '') + (selected === i ? ' sel' : '')}
-                      disabled={!ok} aria-label={`Domino ${d[0]}-${d[1]}${ok ? '' : ', pa ka jwe'}`} onClick={() => onTile(i)}>
-                      <Domino tile={d} vertical />
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-            <div className="gd-actions">
-              {t.canDraw && <button className="btn primary" onClick={async () => { const e = await act('game_draw', { p_table: t.id }); if (e) { setError(e); void reload(); } }}>Pran yon domino ({t.stock})</button>}
-              <p className="sub center">{myTurn ? (t.canDraw ? 'Ou pa ka jwe: pran nan pil la.' : 'Klike sou yon domino vèt.') : 'Tann tou pa w.'}</p>
-              {error && <ErrorBox message={error} />}
-            </div>
-          </section>
-        </div>
-        <aside className="gd-side">
-          <div className="pot-card">
-            <div className="cap">Pòt la</div>
-            <div className="pot-v">{fmt(t.prize)} <small>{unitOf(t)}</small></div>
-            <div>Ganyan match la pran l</div>
-          </div>
-          <div className="scoreboard">
-            <div className="title">{t.mode === 'pwen' ? `PWEN (jiska ${t.target})` : `PATI (sou ${t.target})`}</div>
-            <table>
-              <tbody>
-                {order.map(({ nm, i, s }) => (
-                  <tr key={i} className={i === t.seat ? 'lead' : ''}>
-                    <th scope="row">{nm}{i === t.seat ? ' (ou)' : ''}</th>
-                    <td>{t.mode === 'pwen' ? s : <><Tally value={s} /> {s}</>}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-          <div className="side-tip sub">Lè tout moun chita, miz yo bloke. Gayan match la pran tout pòt la.</div>
-        </aside>
+  const frac = left === null ? 0 : Math.min(1, left / 45);
+  const title = t.result ? 'Pwochen pati a ap kòmanse…' : myTurn ? 'Se tou pa w' : `Tou ${t.names[t.turn ?? 0] ?? '…'}`;
+  const meRow = (paper: boolean) => (
+    <div className={'me-row' + (myTurn ? ' mine' : '')} aria-live="polite">
+      <div className="turn-ring" style={{ ['--f' as string]: myTurn ? frac : 0 }}>
+        <Avatar name={t.names[t.seat] ?? '?'} tone="gold" />
+        <EmojiBubble b={emo.bubbles[t.seat]} />
       </div>
-    );
-  }
-
-  return (
-    <div className="shell"><main className="page game size-wide">
-      <div className="row-between small">
-        <Link className="back" to="/akey" title="Match la ap kontinye; w ap ka tounen">← Akèy</Link>
-        <span className="info-pill">{t.isDemo && <><DemoBadge small /> </>}{goal(t.mode, t.target)} · miz {fmt(t.stake)} · <b className="green">pòt {fmt(t.prize)}</b></span>
-        <button className="link-btn" aria-pressed={muted} aria-label={muted ? 'Mete son' : 'Koupe son'} onClick={() => { setMuted(!muted); setMute(!muted); }}>{muted ? '🔇' : '🔊'}</button>
+      <div className="turn-txt">
+        <b>{title}</b>
+        <span>{t.result ? '' : `${left ?? '–'} segonn rete`}{t.isDemo ? ' · tab demo' : ''}</span>
       </div>
-      {!online && <div className="offline">N ap rekonekte… Plas ou kenbe.</div>}
-      <section className="felt">
-        <div className="corners">{top}</div>
-        {t.result ? <RoundReveal t={t} /> : <Board chain={t.chain ?? []} first={t.first ?? 0} highlight={selected !== null} />}
-        <div className="corners">{bottom}</div>
-      </section>
-      <div className={'status' + (myTurn ? ' mine' : '')} aria-live="polite"><span>
-        {t.result ? 'Pwochen pati a ap kòmanse…' : myTurn ? `Se tou pa w · ${left ?? ''}s` : `Tou ${t.names[t.turn ?? 0]} · ${left ?? ''}s`}
-      </span></div>
-      {selected !== null && ends && (
-        <div className="choose-end">
-          <button className="btn end0" onClick={() => play(selected, 'L')}>Sou pwent {ends[0]}</button>
-          <button className="btn end1" onClick={() => play(selected, 'R')}>Sou pwent {ends[1]}</button>
+      {paper && (
+        <div className="score-paper">
+          {t.mode === 'pwen' ? `Pwen (jiska ${t.target})` : `Pati ${t.round ?? 1}`}
+          <small>Ou: {t.scores?.[t.seat] ?? 0}{t.mode === 'pati' ? `/${t.target}` : ''}</small>
         </div>
       )}
-      <div className="hand-tray"><div className="hand">
+    </div>
+  );
+  const handEl = (
+    <div className="hand3-wrap">
+      {selected !== null && ends && (
+        <div className="choose-end">
+          <button className="btn end0 small" onClick={() => play(selected, 'L')}>← Sou {ends[0]}</button>
+          <button className="btn end1 small" onClick={() => play(selected, 'R')}>Sou {ends[1]} →</button>
+        </div>
+      )}
+      <div className="hand hand3">
         {(t.hand ?? []).map((d, i) => {
           const ok = (t.moves ?? []).some(m => m.i === i);
           return (
@@ -306,9 +241,92 @@ function Game({ t, online, reload }: { t: TableView; online: boolean; reload: ()
             </button>
           );
         })}
-      </div></div>
-      {t.canDraw && <button className="btn primary" onClick={async () => { const e = await act('game_draw', { p_table: t.id }); if (e) { setError(e); void reload(); } }}>Pran yon domino ({t.stock})</button>}
+      </div>
+      {t.canDraw && <button className="btn v3" onClick={async () => { const e = await act('game_draw', { p_table: t.id }); if (e) { setError(e); void reload(); } }}>Pran yon domino ({t.stock})</button>}
+      <p className="hint3">{t.result ? '' : myTurn ? (t.canDraw ? 'Ou pa ka jwe: pran nan pil la.' : 'Peze yon domino vèt pou jwe l') : 'Tann tou pa w.'}</p>
       {error && <ErrorBox message={error} />}
+    </div>
+  );
+  const soundBtn = (
+    <button className="round-btn" aria-pressed={muted} aria-label={muted ? 'Mete son' : 'Koupe son'} onClick={() => { setMuted(!muted); setMute(!muted); }}>
+      <V3Icon n={muted ? 'mute' : 'sound'} s={20} w={1.8} />
+    </button>
+  );
+  const felt = (
+    <section className={'g3-table n' + n}>
+      <div className="g3-felt">
+        {t.result ? <RoundReveal t={t} /> : <Board chain={t.chain ?? []} first={t.first ?? 0} highlight={selected !== null} />}
+      </div>
+      {others.map((i, k) => rimSeat(i, k))}
+    </section>
+  );
+  const host = t.names.find(Boolean) ?? '…';
+
+  if (desktop) {
+    const passedNames = (t.passed ?? []).map(i => t.names[i]).filter(Boolean).join(', ');
+    const order = t.names.map((nm, i) => ({ nm, i, s: t.scores?.[i] ?? 0 })).sort((a, b) => b.s - a.s);
+    const playable = (t.moves ?? []).reduce((acc, m) => acc.add(m.i), new Set<number>()).size;
+    return (
+      <div className="game3 desk">
+        <div className="g3-main">
+          <header className="g3-bar">
+            <Link className="round-btn" to="/akey" title="Match la ap kontinye; w ap ka tounen" aria-label="Akèy"><V3Icon n="back" s={20} /></Link>
+            <span className="info-pill3">Tab {host} · {n} jwè · {goal(t.mode, t.target)} · miz {fmt(t.stake)}{t.isDemo && <> <DemoBadge small /></>}</span>
+            <div className="grow" />
+            {soundBtn}
+          </header>
+          {!online && <div className="offline">N ap rekonekte… Plas ou kenbe.</div>}
+          {emo.error && <div className="emo-err" role="status">{emo.error}</div>}
+          {felt}
+          <div className="g3-bottom">
+            {meRow(false)}
+            {handEl}
+            <div className="g3-spacer" />
+          </div>
+        </div>
+        <aside className="g3-side">
+          <div className="pot3">
+            <div className="cap">Pòt la</div>
+            <div className="pot-v">{fmt(t.prize)} {t.isDemo ? 'token demo' : 'token'}</div>
+            <div className="pot-sub">{!t.isDemo && <HtgValue tokens={t.prize} className="pot-htg" />}moun ki genyen {goal(t.mode, t.target)} pran l</div>
+          </div>
+          <div className="sheet3">
+            <div className="title">{t.mode === 'pwen' ? `Pwen (jiska ${t.target})` : `Pati (sou ${t.target})`}</div>
+            {order.map(({ nm, i, s: sc }) => (
+              <div key={i} className={'line' + (i === t.seat ? ' me' : '')}>
+                <span>{nm}{i === t.seat ? ' (ou)' : ''}</span>
+                <b>{t.mode === 'pwen' ? sc : <><Tally value={sc} /> {sc}</>}</b>
+              </div>
+            ))}
+          </div>
+          <div className="emo3">
+            <div className="cap">Voye yon emoji</div>
+            <div className="emo3-grid">{EMOJIS.map(e => <button key={e} onClick={() => emo.send(e)} aria-label={`Voye ${e}`}>{e}</button>)}</div>
+          </div>
+          <div className="info3">
+            {ends ? <b>Bout yo: {ends[0]} ak {ends[1]}</b> : <b>Tab la vid</b>}
+            <p>{myTurn && !t.result ? (playable ? `Ou gen ${playable} domino ki ka jwe. Peze youn nan domino vèt yo pou jwe l.` : 'Ou pa gen domino ki ka jwe.') : 'Tann tou pa w.'}</p>
+            <p className="sub">Pil la: {t.stock ?? 0}{passedNames ? ` · Pase: ${passedNames}` : ''}</p>
+          </div>
+          <Link className="btn v3 ghost" to="/akey">Ale nan Akèy (match la kontinye)</Link>
+        </aside>
+      </div>
+    );
+  }
+
+  return (
+    <div className="shell"><main className="page game3 phone size-wide">
+      <div className="g3-bar">
+        <Link className="round-btn" to="/akey" title="Match la ap kontinye; w ap ka tounen" aria-label="Akèy"><V3Icon n="back" s={20} /></Link>
+        <span className="info-pill3">{t.isDemo && <><DemoBadge small /> </>}{goal(t.mode, t.target)} · miz {fmt(t.stake)} · <b className="gold">pòt {fmt(t.prize)}</b></span>
+        <EmojiPicker onPick={emo.send} className="mobile" />
+        {soundBtn}
+      </div>
+      {!online && <div className="offline">N ap rekonekte… Plas ou kenbe.</div>}
+      {emo.error && <div className="emo-err" role="status">{emo.error}</div>}
+      {felt}
+      {meRow(true)}
+      {handEl}
     </main></div>
   );
 }
@@ -343,33 +361,37 @@ function MatchEnd({ t }: { t: TableView }) {
   useEffect(() => { if (t.rematch.tableId) nav(`/tab/${t.rematch.tableId}`); }, [t.rematch.tableId, nav]);
   const voted = t.rematch.votes.includes(t.seat);
   const order = t.names.map((n, i) => ({ n, i, s: t.scores?.[i] ?? 0 })).sort((a, b) => b.s - a.s);
+  const myScore = t.scores?.[t.seat] ?? 0;
   return (
-    <Page size="narrow" className="match-end">
+    <Page size="narrow" className="match-end end3">
       {t.finish && <div className="marker-title">{FINISH_LABEL[t.finish]}</div>}
-      <h1 className="h1">{won ? 'Ou genyen match la' : `${t.names[t.winner ?? 0]} genyen match la`}</h1>
-      <div className={'token-badge' + (won ? ' won' : '')}>
-        <div className="big-number">{won ? `+${fmt(t.prize)}` : `−${fmt(t.stake)}`}</div>
-        <div className="small b">{won ? `${unitOf(t)} (tout pòt la)` : unitOf(t)}</div>
+      <h1 className="end3-title">{won ? 'Ou genyen match la!' : `${t.names[t.winner ?? 0]} genyen match la`}</h1>
+      <div className={'end3-tile' + (won ? ' won' : ' lost')}>
+        <div className="wt-half">
+          <div className="wt-lbl">{won ? 'Ou pran tout pòt la' : 'Ou pèdi miz ou'}</div>
+          <div className="wt-big">{won ? `+${fmt(t.prize)}` : `−${fmt(t.stake)}`}</div>
+          <div className="wt-sub">{unitOf(t)}{won && !t.isDemo && <HtgValue tokens={t.prize} className="end-htg" />}</div>
+        </div>
+        <div className="wt-half">
+          <div className="wt-lbl">{t.mode === 'pwen' ? 'Pwen ou' : 'Pati ou genyen'}</div>
+          <div className="wt-big">{myScore}</div>
+          <div className="wt-sub">{t.mode === 'pwen' ? `jiska ${t.target}` : `sou ${t.target}`}</div>
+        </div>
       </div>
-      <div className="scoreboard">
-        <div className="title">{t.mode === 'pwen' ? `PWEN (jiska ${t.target})` : `PATI (sou ${t.target})`}</div>
-        <table>
-          <thead><tr><th scope="col">Jwè</th><th scope="col">{t.mode === 'pwen' ? 'Pwen' : 'Pati'}</th></tr></thead>
-          <tbody>
-            {order.map(({ n, i, s }) => (
-              <tr key={i} className={i === t.winner ? 'lead' : ''}>
-                <th scope="row">{n}{i === t.seat ? ' (ou)' : ''}</th>
-                <td>{t.mode === 'pwen' ? s : <><Tally value={s} /> {s}</>}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+      <div className="sheet3">
+        <div className="title">{t.mode === 'pwen' ? `Pwen (jiska ${t.target})` : `Pati (sou ${t.target})`}</div>
+        {order.map(({ n, i, s: sc }) => (
+          <div key={i} className={'line' + (i === t.seat ? ' me' : '')}>
+            <span>{i === t.winner ? '🏆 ' : ''}{n}{i === t.seat ? ' (ou)' : ''}</span>
+            <b>{t.mode === 'pwen' ? sc : <><Tally value={sc} /> {sc}</>}</b>
+          </div>
+        ))}
       </div>
       {error && <ErrorBox message={error} />}
-      <button className="btn primary big mt-auto" disabled={voted} onClick={async () => { setError(await act('game_rematch', { p_table: t.id })); void refreshMyTable(); }}>
+      <button className="btn v3 big3 mt-auto" disabled={voted} onClick={async () => { setError(await act('game_rematch', { p_table: t.id })); void refreshMyTable(); }}>
         {voted ? `Revanj: ${t.rematch.votes.length}/${t.size} dakò…` : `Revanj${t.rematch.votes.length ? ` (${t.rematch.votes.length}/${t.size})` : ''}`}
       </button>
-      <button className="btn outline big" onClick={() => nav('/akey')}>Tounen lakay</button>
+      <button className="btn v3 ghost big3" onClick={() => nav('/akey')}>Tounen lakay</button>
     </Page>
   );
 }

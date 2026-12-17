@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { randomInt } from 'node:crypto';
-import { Match, layout, handPoints, type Tile, type MatchOptions } from '../src/index';
+import { Match, layout, handPoints, isKabes, type Tile, type MatchOptions } from '../src/index';
 
 const key = (t: Tile) => [...t].sort().join();
 const rng = (n: number) => randomInt(n);
@@ -80,14 +80,31 @@ describe('finishes', () => {
       expect(m.scores[0]).toBe(pts);
     });
   }
-  it('same number on both ends counts as 2 kabès by default, configurable', () => {
-    for (const [flag, expected] of [[true, 'kabes'], [false, 'tonbe']] as const) {
-      const m = new Match({ players: 2, mode: 'pwen', target: 30, rng, kabesOnSameEnds: flag });
-      Object.assign(m, { chain: [[3, 4], [4, 3]], turn: 0, opening: null, stock: [] });
-      m.hands[0] = [[3, 6]];
-      m.play(0, 0, 'R');
-      expect(m.result!.reason).toBe(expected);
+  it('one half fitting both ends is NOT 2 kabès (6/2 on ends 2 and 2)', () => {
+    const m = new Match({ players: 2, mode: 'pwen', target: 30, rng });
+    Object.assign(m, { chain: [[2, 4], [4, 2]], turn: 0, opening: null, stock: [] });
+    m.hands[0] = [[6, 2]];
+    m.play(0, 0, 'R');
+    expect(m.result!.reason).toBe('tonbe');
+    expect(m.scores[0]).toBe(2);
+  });
+  it('each half on a different end is 2 kabès (6/2 on ends 6 and 2), either side, either order', () => {
+    for (const [tile, side] of [[[6, 2], 'L'], [[2, 6], 'R'], [[6, 2], 'R']] as const) {
+      const m = new Match({ players: 2, mode: 'pwen', target: 30, rng });
+      Object.assign(m, { chain: [[6, 4], [4, 2]], turn: 0, opening: null, stock: [] });
+      m.hands[0] = [[tile[0], tile[1]]];
+      m.play(0, 0, side);
+      expect(m.result!.reason).toBe('kabes');
+      expect(m.scores[0]).toBe(8);
     }
+  });
+  it('isKabes truth table', () => {
+    expect(isKabes([6, 2], [6, 2])).toBe(true);
+    expect(isKabes([6, 2], [2, 6])).toBe(true);
+    expect(isKabes([6, 2], [2, 2])).toBe(false);
+    expect(isKabes([6, 2], [6, 6])).toBe(false);
+    expect(isKabes([6, 2], [6, 3])).toBe(false);
+    expect(isKabes([3, 3], [3, 3])).toBe(false);
   });
   it('blocked: lowest pip total wins 4 points', () => {
     const m = new Match({ players: 2, mode: 'pwen', target: 30, rng });

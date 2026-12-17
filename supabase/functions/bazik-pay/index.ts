@@ -73,7 +73,7 @@ const FAIL_STATUS = ['failed', 'failure', 'cancelled', 'canceled', 'rejected', '
  * Creates the payment row (as the player, with all the usual checks), opens a Bazik MonCash order,
  * and returns the MonCash page to send the player to. Tokens are NOT credited here: only the
  * signed webhook (bazik-webhook) credits them.
- * Body: { pack: number } or { tokens: number } (phone optional)
+ * Body: { pack: number } or { tokens: number } (phone optional), or { badge: 'pro' } for the Pro badge.
  */
 // The MonCash page link, whatever Bazik calls the field: any https link that is not one of the links we sent.
 // deno-lint-ignore no-explicit-any
@@ -124,8 +124,12 @@ Deno.serve(async (req) => {
     if (ue || !u?.user) return json({ error: 'not_authenticated' }, 401);
 
     // { pack } buys a pack, { tokens } buys any amount. The MonCash page asks for the phone, so it is optional here.
-    const { pack, tokens, phone } = body ?? {};
-    const { data: pay, error: pe } = tokens != null
+    // { badge: 'pro' } buys the "Jwe pwofesyonel" badge (price set by the admin, checked in the database).
+    const { pack, tokens, phone, badge } = body ?? {};
+    const isBadge = badge === 'pro';
+    const { data: pay, error: pe } = isBadge
+      ? await user.rpc('payment_create_badge')
+      : tokens != null
       ? await user.rpc('payment_create_custom', { p_tokens: Math.trunc(Number(tokens)), p_provider: 'moncash', p_phone: phone ? String(phone) : null })
       : await user.rpc('payment_create', { p_pack: Number(pack), p_provider: 'moncash', p_phone: phone ? String(phone) : null });
     if (pe) return json({ error: pe.message }, 400);
@@ -140,9 +144,9 @@ Deno.serve(async (req) => {
       gdes: Number(pay.price_htg),
       userID: env('BAZIK_USER_ID'),
       referenceId: `TZP-${pay.id}`,
-      description: `Tize Pari: ${pay.tokens} token`,
-      successUrl: `${app}/achte?peman=${pay.id}`,
-      errorUrl: `${app}/achte?peman=${pay.id}&ere=1`,
+      description: isBadge ? 'Tize Pari: badj Jwe pwofesyonel' : `Tize Pari: ${pay.tokens} token`,
+      successUrl: `${app}/${isBadge ? 'badj' : 'achte'}?peman=${pay.id}`,
+      errorUrl: `${app}/${isBadge ? 'badj' : 'achte'}?peman=${pay.id}&ere=1`,
       webhookUrl,
       customerFirstName: first || 'Tize',
       customerLastName: last || 'Pari',

@@ -1,11 +1,11 @@
 import { useEffect, useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
 import { Avatar, Empty, ErrorBox, Page, Spinner, TitleBar } from '../components/ui';
 import { DemoBadge } from '../components/wallet';
 import { toneOf } from './Home';
-import { presenceLabel, useFriends, type Friend } from '../lib/friends';
+import { onlineLabel, presenceLabel, useFriends, useOnlinePlayers, type Friend, type FriendTable } from '../lib/friends';
+import { ProBadge, usePros } from '../lib/pro';
 import { useGame } from '../lib/game';
-import { useSession } from '../lib/session';
+import { PlayerActions } from '../components/player-actions';
 import { rpc } from '../lib/api';
 import { avatarUrl } from '../lib/avatar';
 import { fmt, goal } from '../lib/format';
@@ -14,14 +14,14 @@ interface Found { name: string; relation: 'none' | 'friend' | 'incoming' | 'outg
 
 export default function Friends() {
   const { friends, reload } = useFriends();
-  const { myTableId, refreshMyTable } = useGame();
-  const { refresh } = useSession();
-  const nav = useNavigate();
+  const { myTableId } = useGame();
+  const [view, setView] = useState<'online' | 'friends'>('online');
+  const { list: onlineList, error: onlineError, reload: reloadOnline } = useOnlinePlayers(view === 'online');
   const [q, setQ] = useState('');
   const [found, setFound] = useState<Found[] | null>(null);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [busy, setBusy] = useState('');
-  const [invited, setInvited] = useState<Record<string, boolean>>({});
+  const pro = usePros([...(friends ?? []).map(f => f.id), ...(onlineList ?? []).map(p => p.id)], (found ?? []).map(r => r.name));
   const [confirmRemove, setConfirmRemove] = useState('');
 
   // Search as you type (names start with what you typed).
@@ -44,15 +44,10 @@ export default function Friends() {
   });
   const respond = (f: Friend, accept: boolean) => run('resp:' + f.id, () => rpc('friend_respond', { p_user: f.id, p_accept: accept }), accept ? `${f.name} se zanmi w kounye a.` : undefined);
   const remove = (f: Friend) => run('rm:' + f.id, () => rpc('friend_remove', { p_user: f.id })).then(() => setConfirmRemove(''));
-  const invite = (f: Friend) => run('inv:' + f.id, async () => {
-    await rpc('table_invite', { p_table: myTableId, p_friend: f.id });
-    setInvited(v => ({ ...v, [f.id]: true }));
-  }, `Envitasyon voye bay ${f.name}.`);
-  const joinTheirs = (f: Friend) => run('join:' + f.id, async () => {
-    await rpc('table_join', { p_table: f.table!.id });
-    await Promise.all([refreshMyTable(), refresh()]);
-    nav(`/tab/${f.table!.id}`);
-  });
+  const showError = (text: string) => setMsg({ ok: false, text });
+  const tableLine = (t: FriendTable | null) => t?.status === 'waiting' && (
+    <div className="sub">Tab li: {t.size} jwè · {goal(t.mode, t.target)} · {fmt(t.stake)} {t.is_demo ? 'token demo' : 'token'} · {t.seated}/{t.size} {t.is_demo && <DemoBadge small />}</div>
+  );
 
   const list = friends ?? [];
   const incoming = list.filter(f => f.status === 'incoming');
@@ -82,7 +77,7 @@ export default function Friends() {
             {found.map(r => (
               <div key={r.name} className="friend-row">
                 <Avatar name={r.name} tone={toneOf(r.name)} />
-                <div className="grow"><b>{r.name}</b></div>
+                <div className="grow"><b>{r.name}</b>{pro.name(r.name) && <> <ProBadge /></>}</div>
                 {relationBtn(r)}
               </div>
             ))}
@@ -98,7 +93,7 @@ export default function Friends() {
             {incoming.map(f => (
               <div key={f.id} className="friend-row">
                 <Avatar name={f.name} tone={toneOf(f.name)} src={avatarUrl(f.avatar)} />
-                <div className="grow"><b>{f.name}</b><div className="sub">vle vin zanmi w</div></div>
+                <div className="grow"><b>{f.name}</b>{pro.id(f.id) && <> <ProBadge /></>}<div className="sub">vle vin zanmi w</div></div>
                 <button className="btn primary small" disabled={!!busy} onClick={() => respond(f, true)}>Aksepte</button>
                 <button className="btn outline small" disabled={!!busy} onClick={() => respond(f, false)}>Refize</button>
               </div>
@@ -107,6 +102,40 @@ export default function Friends() {
         </section>
       )}
 
+      <div className="seg3" role="tablist" aria-label="Ki lis">
+        <button className="choice" role="tab" aria-pressed={view === 'online'} aria-selected={view === 'online'} onClick={() => setView('online')}>Online{onlineList ? ` (${onlineList.length})` : ''}</button>
+        <button className="choice" role="tab" aria-pressed={view === 'friends'} aria-selected={view === 'friends'} onClick={() => setView('friends')}>Zanmi mwen{friends ? ` (${mine.length})` : ''}</button>
+      </div>
+
+      {view === 'online' && (
+        <section className="stack-10">
+          <div className="row-between"><h2 className="h2">Jwè ki online kounye a</h2><button className="link-btn" onClick={() => void reloadOnline()}>Rafrechi</button></div>
+          <p className="sub">{myTableId ? 'Ou chita sou yon tab: peze "Envite" pou rele nenpòt jwè vin jwe avè w.' : 'Peze "Jwe ak li" pou kreye yon tab epi envite jwè a, oswa antre sou tab li si l ap tann.'}</p>
+          {onlineError ? <ErrorBox message={onlineError} retry={() => void reloadOnline()} /> : !onlineList ? <Spinner /> : !onlineList.length ? (
+            <Empty>Pèsonn lòt pa online kounye a. Tounen pita oswa envite zanmi w.</Empty>
+          ) : (
+            <div className="friend-list">
+              {onlineList.map(p => (
+                <div key={p.id} className="friend-row">
+                  <span className="av-wrap"><Avatar name={p.name} tone={toneOf(p.name)} src={avatarUrl(p.avatar)} /><i className="dot on" aria-hidden /></span>
+                  <div className="grow">
+                    <b>{p.name}</b>{pro.id(p.id) && <> <ProBadge /></>} {p.relation === 'friend' && <span className="tag-friend">zanmi</span>}
+                    <div className="sub green">{onlineLabel(p)}{p.city ? ` · ${p.city}` : ''}</div>
+                    {tableLine(p.table)}
+                  </div>
+                  <div className="friend-actions">
+                    <PlayerActions id={p.id} name={p.name} table={p.table} onError={showError} />
+                    {p.relation === 'none' && <button className="link-btn" disabled={busy === 'req:' + p.name} onClick={() => void request(p.name).then(reloadOnline)}>+ Zanmi</button>}
+                    {p.relation === 'outgoing' && <span className="sub">Demand voye</span>}
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </section>
+      )}
+
+      {view === 'friends' && <>
       <section className="stack-10">
         <h2 className="h2">Zanmi mwen {friends && <span className="sub">· {online} online</span>}</h2>
         {myTableId
@@ -122,19 +151,12 @@ export default function Friends() {
                 <div key={f.id} className="friend-row">
                   <span className="av-wrap"><Avatar name={f.name} tone={toneOf(f.name)} src={avatarUrl(f.avatar)} /><i className={'dot' + (f.online ? ' on' : '')} aria-hidden /></span>
                   <div className="grow">
-                    <b>{f.name}</b>
+                    <b>{f.name}</b>{pro.id(f.id) && <> <ProBadge /></>}
                     <div className={'sub' + (f.online ? ' green' : '')}>{presenceLabel(f)}</div>
-                    {t?.status === 'waiting' && <div className="sub">Tab li: {t.size} jwè · {goal(t.mode, t.target)} · {fmt(t.stake)} {t.is_demo ? 'token demo' : 'token'} · {t.seated}/{t.size} {t.is_demo && <DemoBadge small />}</div>}
+                    {tableLine(t)}
                   </div>
                   <div className="friend-actions">
-                    {myTableId ? (
-                      t?.id === myTableId ? <span className="sub">Sou tab ou</span>
-                        : <button className="btn primary small" disabled={busy === 'inv:' + f.id || invited[f.id]} onClick={() => invite(f)}>{invited[f.id] ? 'Envite ✓' : 'Envite'}</button>
-                    ) : t?.status === 'waiting' ? (
-                      <button className="btn primary small" disabled={busy === 'join:' + f.id} onClick={() => joinTheirs(f)}>Antre sou tab li</button>
-                    ) : (
-                      <Link className="btn primary small" to={`/jwe?envite=${f.id}&non=${encodeURIComponent(f.name)}`}>Jwe ak li</Link>
-                    )}
+                    <PlayerActions id={f.id} name={f.name} table={t} onError={showError} />
                     {confirmRemove === f.id
                       ? <button className="link-btn red" disabled={!!busy} onClick={() => remove(f)}>Wi, retire l</button>
                       : <button className="link-btn" onClick={() => setConfirmRemove(f.id)}>Retire</button>}
@@ -153,13 +175,14 @@ export default function Friends() {
             {outgoing.map(f => (
               <div key={f.id} className="friend-row">
                 <Avatar name={f.name} tone={toneOf(f.name)} src={avatarUrl(f.avatar)} />
-                <div className="grow"><b>{f.name}</b><div className="sub">ap tann repons</div></div>
+                <div className="grow"><b>{f.name}</b>{pro.id(f.id) && <> <ProBadge /></>}<div className="sub">ap tann repons</div></div>
                 <button className="btn outline small" disabled={!!busy} onClick={() => remove(f)}>Anile</button>
               </div>
             ))}
           </div>
         </section>
       )}
+      </>}
     </Page>
   );
 }

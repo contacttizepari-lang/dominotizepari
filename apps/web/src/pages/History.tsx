@@ -4,6 +4,7 @@ import { Empty, ErrorBox, Page, Spinner, TitleBar } from '../components/ui';
 import { supabase } from '../lib/supabase';
 import { useSession } from '../lib/session';
 import { DemoBadge } from '../components/wallet';
+import { HtgValue } from '../lib/pro';
 import { fmt, LEDGER_LABEL, shortDate, signed } from '../lib/format';
 
 interface Row { id: number; delta: number; kind: string; note: string | null; created_at: string; wallet?: string }
@@ -32,7 +33,7 @@ export default function History() {
     <Page>
       <TitleBar title="Istwa token" />
       <section className="balance-card">
-        <div><div className="b small">Token reyèl</div><div className="big-number">{profile ? fmt(profile.balance) : '…'}</div></div>
+        <div><div className="b small">Token reyèl</div><div className="big-number">{profile ? fmt(profile.balance) : '…'}</div><HtgValue tokens={profile?.balance} /></div>
         <div className="right"><div className="b small">Token demo</div><div className="demo-number">{profile ? fmt(profile.demo_balance) : '…'}</div></div>
       </section>
       <div className="seg three" role="group" aria-label="Ki token">

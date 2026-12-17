@@ -64,6 +64,8 @@ psql tize_test -f supabase/tests/demo_test.sql       # demo wallet and demo tabl
 psql tize_test -f supabase/tests/friends_test.sql    # friends, online, table invitations
 psql tize_test -f supabase/tests/profile_test.sql    # profile: photo path, name change, phone
 psql tize_test -f supabase/tests/admin_send_test.sql # admin sends real or demo tokens
+psql tize_test -f supabase/tests/online_test.sql     # everyone online, invite anyone, table emoji
+psql tize_test -f supabase/tests/badge_test.sql      # Pro badge bought with Bazik, exactly once
 ```
 
 ## 4. Deploy
@@ -119,6 +121,24 @@ Kouri `supabase/patch-08-profile.sql` nan SQL Editor (apre patch-07). Li kreye d
 ## 11. Admin voye token (patch-09)
 
 Kouri `supabase/patch-09-admin-send.sql` nan SQL Editor (apre patch-08). Nan panèl admin lan, "Voye token": chèche jwè a pa non, imèl oswa telefòn, chwazi token reyèl oswa token demo, kantite a (1 a 1 000 000) ak yon rezon, epi konfime. Ou ka retire token reyèl tou. Bouton "Voye token" la sou chak liy nan paj Jwè yo tou. Chak voye ale nan ledger a ak nan odit la ak non admin lan.
+
+## 12. Règ 2 kabès korije (patch-10)
+
+Kouri `supabase/patch-10-kabes.sql` nan SQL Editor (apre patch-09). 2 kabès = dènye domino a pa yon doub, epi chak mwatye ale nan yon bout diferan (6/2 sou bout 6 ak 2). Si se yon sèl mwatye ki ka ale nan tou 2 bout yo (6/2 sou bout 2 ak 2), se yon tonbe. Paramèt `kabes_same_ends` la pa sèvi ankò.
+
+## 13. Tout jwè online + emoji sou tab (patch-11)
+
+Kouri `supabase/patch-11-online-emoji.sql` nan SQL Editor (apre patch-10). Sou paj Zanmi, onglè "Online" montre tout jwè ki online (menm si yo pa zanmi), ak bouton Envite / Antre sou tab li / Jwe ak li / + Zanmi. Nan sal datant tab la, ou ka envite zanmi oswa nenpòt jwè online. Yon jwè ka kache tèt li nan Pwofil ("Lòt jwè ka wè lè m online"). Moun ki pa zanmi w ka envite w sèlman lè w online. Pandan match la, bouton 😊 a voye youn nan 16 emoji; lòt jwè yo wè l bò plas ou pandan 3 segonn (1 chak 1,5 segonn, 15 pa minit maks).
+
+## 14. Badj Jwè pwofesyonèl + valè HTG (patch-12)
+
+1. Kouri `supabase/patch-12-badge.sql` nan SQL Editor (apre patch-11).
+2. Re-deplwaye Edge Function `bazik-pay` (kòd nouvo a nan `supabase/functions/bazik-pay/index.ts`). `bazik-webhook` pa chanje.
+3. Pri a: Admin → Pakè ak pri (oswa Paramèt) → "Pri badj Jwè pwofesyonèl" (500 HTG pa defo, 0 = pa an vant). Fòk "MonCash otomatik (Bazik)" limen.
+
+Jwè a ale sou Pwofil (oswa Achte token) → "Vin Jwè pwofesyonèl" → paj `/badj` → "Achte badj la" → paj MonCash Bazik la. Lè webhook Bazik la konfime peman an, sèvè a mete badj la (yon sèl fwa, pa gen token ki bouje). Badj PRO a parèt bò non jwè a: pwofil, akèy, tab yo (sal datant ak match), lis tab yo, Zanmi/Online, Top 10, admin. Nan sal datant lan, tout jwè wè "Felisitasyon X!" pou chak Jwè pwofesyonèl, epi lè match la kòmanse yon fenèt felisitasyon parèt 4 segonn pou tout moun. Admin ka bay oswa retire badj la (Jwè yo → Bay badj / Retire badj, ak yon rezon, nan jounal admin lan).
+
+Valè HTG: anba token reyèl yo (Akèy, ba anlè sou laptop, Istwa) gen "≈ X HTG". Li sèvi ak "HTG pou 1 token" (token_htg_rate, valè retrè a); si sa a se 0, li sèvi ak "Pri 1 token" (buy_htg_per_token). Si toude se 0, anyen pa parèt.
 
 ## Security model
 

@@ -6,6 +6,7 @@ import { ErrorBox, Page, Spinner, TitleBar } from '../components/ui';
 import { useSession } from '../lib/session';
 import { rpc } from '../lib/api';
 import { fmt, signed } from '../lib/format';
+import { ProBadge, useShop } from '../lib/pro';
 
 export default function Stats() {
   const { profile, logout, refresh } = useSession();
@@ -13,26 +14,26 @@ export default function Stats() {
   const rate = profile.matches_played ? Math.round((100 * profile.matches_won) / profile.matches_played) : 0;
   const net = Number(profile.tokens_won) - Number(profile.tokens_staked);
   return (
-    <Page nav>
+    <Page nav className="v3-profile">
       <TitleBar title="Pwofil mwen" />
       <ProfileCard />
       <h2 className="h2">Estatistik mwen</h2>
-      <section className="ring-card">
+      <section className="ring-card ring3">
         <div className="ring" role="progressbar" aria-label="Match ou genyen" aria-valuenow={rate} aria-valuemin={0} aria-valuemax={100}
           style={{ ['--p' as string]: rate }}>
           <div className="ring-in"><div className="ring-v">{rate}%</div><div className="sub">genyen</div></div>
         </div>
+        <div className="ring-stats">
+          <div><b>{fmt(profile.matches_played)}</b><span>Match jwe</span></div>
+          <div><b className="green">{fmt(profile.matches_won)}</b><span>Match genyen</span></div>
+          <div><b className="gold">{fmt(profile.kabes_count)}</b><span>Fwa 2 kabès</span></div>
+          <div><b className={net >= 0 ? 'green' : 'red'}>{signed(net)}</b><span>Token net</span></div>
+        </div>
       </section>
-      <div className="grid-2">
-        <div className="stat"><div className="v">{fmt(profile.matches_played)}</div>Match jwe</div>
-        <div className="stat"><div className="v">{fmt(profile.matches_won)}</div>Match genyen</div>
-        <div className="stat blue"><div className="v">{fmt(profile.kabes_count)}</div>Fwa 2 kabès</div>
-        <div className={'stat ' + (net >= 0 ? 'green-fill' : 'red-fill')}><div className="v">{signed(net)}</div>Token net</div>
-      </div>
-      <Link className="btn primary big" to="/top10">Gade ran mwen nan platfòm la</Link>
+      <Link className="btn v3 big3" to="/top10">Gade ran mwen nan platfòm la</Link>
       <Limits onSaved={refresh} current={profile.daily_stake_limit} until={profile.self_excluded_until} />
-      {profile.role === 'admin' && <Link className="btn outline" to="/admin">Panèl admin</Link>}
-      <button className="btn outline" onClick={() => void logout()}>Dekonekte</button>
+      {profile.role === 'admin' && <Link className="btn v3 ghost big3" to="/admin">Panèl admin</Link>}
+      <button className="btn v3 ghost big3" onClick={() => void logout()}>Dekonekte</button>
     </Page>
   );
 }
@@ -107,6 +108,12 @@ function ProfileCard() {
     } catch (err) { setMsg({ ok: false, text: (err as Error).message }); }
     finally { setBusy(''); }
   };
+  const toggleOnline = async (show: boolean) => {
+    setBusy('save'); setMsg(null);
+    try { await rpc('profile_set_show_online', { p_show: show }); await refresh(); }
+    catch (err) { setMsg({ ok: false, text: (err as Error).message }); }
+    finally { setBusy(''); }
+  };
   const startEdit = () => { setF({ name: p.name, city: p.city ?? '', bio: p.bio ?? '', phone: p.phone ?? '' }); setMsg(null); setEditing(true); };
 
   return (
@@ -118,7 +125,7 @@ function ProfileCard() {
         </button>
         <input ref={file} type="file" accept="image/jpeg,image/png,image/webp" hidden onChange={pick} />
         <div className="grow">
-          <div className="profile-name">{p.name}</div>
+          <div className="profile-name">{p.name} {p.pro_since && <ProBadge />}</div>
           <div className="sub">{[p.city, p.created_at && `Manm depi ${since(p.created_at)}`].filter(Boolean).join(' · ')}</div>
           {p.bio && <p className="profile-bio">{p.bio}</p>}
         </div>
@@ -128,6 +135,11 @@ function ProfileCard() {
         {p.avatar_path && <button className="link-btn" onClick={dropPhoto} disabled={busy === 'photo'}>Retire foto a</button>}
         {!editing && <button className="btn pill primary small" onClick={startEdit}>Modifye pwofil</button>}
       </div>
+      <ProOffer />
+      <label className="check">
+        <input type="checkbox" checked={p.show_online !== false} disabled={busy !== ''} onChange={e => void toggleOnline(e.target.checked)} />
+        <span>Lòt jwè ka wè lè m online epi envite m sou tab yo <span className="sub">(zanmi w toujou wè w)</span></span>
+      </label>
       {editing && (
         <div className="stack-10">
           <label className="field">Non itilizatè
@@ -155,5 +167,22 @@ function ProfileCard() {
       )}
       {msg && (msg.ok ? <div className="ok-box" role="status">{msg.text}</div> : <ErrorBox message={msg.text} />)}
     </section>
+  );
+}
+
+/** Pro badge: a link to buy it, or a line saying the player has it. */
+function ProOffer() {
+  const { profile } = useSession();
+  const shop = useShop();
+  const price = Number(shop?.badge_pro_price_htg ?? 0);
+  if (!profile) return null;
+  if (profile.pro_since) return <Link className="pro-offer owned" to="/badj"><ProBadge big /><span className="sub">Tout jwè wè badj ou a</span></Link>;
+  if (!(price > 0) || !shop?.bazik_payments) return null;
+  return (
+    <Link className="pro-offer" to="/badj">
+      <ProBadge big />
+      <b>{fmt(price)} HTG →</b>
+      <span>Vin Jwè pwofesyonèl: badj lò bò non w ke tout jwè wè.</span>
+    </Link>
   );
 }

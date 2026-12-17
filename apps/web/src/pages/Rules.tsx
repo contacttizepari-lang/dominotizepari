@@ -21,6 +21,7 @@ export default function Rules() {
           <tr><td>2 kabès</td><td className="green b">8</td></tr>
         </tbody>
       </table>
+      <p><b className="green">2 kabès:</b> dènye domino w lan ka ale nan tou 2 bout yo, yon mwatye chak bò. Egzanp: ak 6/2, fòk 6 la ale yon bò epi 2 a ale lòt bò a. Si se sèlman 2 a ki ka ale nan tou 2 bout yo, se yon tonbe sèlman.</p>
       <p>Yon doub pa janm fè 2 kabès. Si jwèt la bloke epi 2 moun gen menm pi piti pwen an, pèsonn pa genyen: nou bat ankò. Ou gen 45 segonn pou jwe.</p>
       <p>Lè tout moun chita, miz yo bloke. Gayan match la pran tout pòt la.</p>
       <Link className="btn primary big mt-auto" to="/jwe">Mwen konprann, ann jwe</Link>

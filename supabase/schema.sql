@@ -57,7 +57,7 @@ insert into public.settings(key, value) values
   ('turn_seconds',      '45'),
   ('reveal_seconds',    '8'),        -- hands shown at round end
   ('two_player_draw',   'true'),     -- 2 players: draw from the stock when stuck
-  ('kabes_same_ends',   'true'),     -- same number on both ends + matching non-double = 2 kabès
+  ('kabes_same_ends',   'true'),     -- no longer used (patch-10: each half must fit a different end)
   ('admin_require_mfa', 'true'),     -- admin functions require a TOTP-verified session
   ('moncash_number',    '""'),       -- merchant numbers shown to players (manual payments)
   ('natcash_number',    '""'),
@@ -443,9 +443,11 @@ begin
   tile := h->p_i; a := (tile->>0)::int; b := (tile->>1)::int;
   n := jsonb_array_length(t.chain);
   if n > 0 then e0 := (t.chain->0->>0)::int; e1 := (t.chain->(n-1)->>1)::int; end if;
-  -- 2 kabès is decided BEFORE the tile leaves the hand and the ends change
+  -- 2 kabès is decided BEFORE the tile leaves the hand and the ends change.
+  -- Each half must fit a DIFFERENT end: 6/2 on ends 6 and 2 is 2 kabès. If only one half
+  -- fits both ends (6/2 on ends 2 and 2), it is a plain tonbe. A double is never 2 kabès.
   if jsonb_array_length(h) = 1 and a <> b and n > 0 then
-    v_kabes := (a = e0 or b = e0) and (a = e1 or b = e1) and (t.kabes_same_ends or e0 <> e1);
+    v_kabes := (a = e0 and b = e1) or (a = e1 and b = e0);
   end if;
   h := h - p_i;
   if n = 0 then
@@ -2544,3 +2546,378 @@ end $$;
 
 revoke execute on function public.admin_send_tokens(uuid, bigint, text, text) from public, anon;
 grant execute on function public.admin_send_tokens(uuid, bigint, text, text) to authenticated;
+
+-- ===== patch-10-kabes.sql (included here for fresh installs) =====
+-- =============================================================================
+-- patch-10-kabes.sql  (run AFTER patch-09-admin-send.sql, in the Supabase SQL Editor)
+-- Fix the 2 kabès rule.
+--
+-- 2 kabès = the last tile is not a double and its two halves fit the two ends, ONE EACH.
+--   6/2 on ends 6 and 2  -> 2 kabès (8 points)
+--   6/2 on ends 2 and 2  -> NOT 2 kabès: only the 2 fits, it is a plain tonbe (2 points)
+-- The old setting "kabes_same_ends" no longer changes anything.
+-- Only _play() changes. Matches in progress use the new rule from their next move.
+-- Safe to run more than once.
+-- =============================================================================
+
+create or replace function public._play(p_table uuid, p_seat int, p_i int, p_side text)
+returns void language plpgsql security definer set search_path = public as $$
+declare t public.game_tables; h jsonb; tile jsonb; a int; b int; n int; e0 int; e1 int; v_kabes boolean := false; nt jsonb;
+begin
+  select * into t from public.game_tables where id = p_table for update;
+  if t.status <> 'playing' or t.result is not null or t.turn <> p_seat then raise exception 'not_your_turn'; end if;
+  h := public._hand(p_table, p_seat);
+  if not exists (select 1 from jsonb_array_elements(public._legal(h, t.chain, t.opening)) m
+                 where (m->>'i')::int = p_i and m->>'side' = p_side) then
+    raise exception 'illegal_move';
+  end if;
+  tile := h->p_i; a := (tile->>0)::int; b := (tile->>1)::int;
+  n := jsonb_array_length(t.chain);
+  if n > 0 then e0 := (t.chain->0->>0)::int; e1 := (t.chain->(n-1)->>1)::int; end if;
+  -- 2 kabès is decided BEFORE the tile leaves the hand and the ends change.
+  -- Each half must fit a DIFFERENT end: 6/2 on ends 6 and 2 is 2 kabès. If only one half
+  -- fits both ends (6/2 on ends 2 and 2), it is a plain tonbe. A double is never 2 kabès.
+  if jsonb_array_length(h) = 1 and a <> b and n > 0 then
+    v_kabes := (a = e0 and b = e1) or (a = e1 and b = e0);
+  end if;
+  h := h - p_i;
+  if n = 0 then
+    t.chain := jsonb_build_array(jsonb_build_array(a, b));
+  elsif p_side = 'L' then
+    nt := case when b = e0 then jsonb_build_array(a, b) else jsonb_build_array(b, a) end;
+    t.chain := jsonb_build_array(nt) || t.chain; t.first_idx := t.first_idx + 1;
+  else
+    nt := case when a = e1 then jsonb_build_array(a, b) else jsonb_build_array(b, a) end;
+    t.chain := t.chain || jsonb_build_array(nt);
+  end if;
+  t.counts[p_seat + 1] := jsonb_array_length(h);
+  update public.game_hands set tiles = h where table_id = p_table and seat = p_seat;
+  update public.game_tables set chain = t.chain, first_idx = t.first_idx, counts = t.counts, opening = null,
+    passes = 0, passed = '{}', version = version + 1 where id = p_table;
+  if jsonb_array_length(h) = 0 then
+    perform public._end_round(p_table, p_seat, case when v_kabes then 'kabes' when a = b then 'doub' else 'tonbe' end::public.finish_kind);
+  else
+    perform public._advance(p_table);
+  end if;
+end $$;
+
+revoke execute on function public._play(uuid, int, int, text) from public, anon, authenticated;
+
+-- ===== patch-11-online-emoji.sql (included here for fresh installs) =====
+-- =============================================================================
+-- patch-11-online-emoji.sql  (run AFTER patch-10-kabes.sql, in the Supabase SQL Editor)
+-- 1. Everyone can see who is online (not only friends) and invite them to a table.
+--    A player can hide themself (profiles.show_online = false, in their profile).
+--    Non-friends can only be invited while they are online; the 20-invites-per-10-minutes limit stays.
+-- 2. Emoji at the table: a seated player sends one of 16 fixed emoji; the others see it
+--    next to that player's seat. Max 1 every 1.5 s and 15 per minute per player.
+-- Nothing here moves tokens. Safe to run more than once.
+-- =============================================================================
+
+alter table public.profiles add column if not exists show_online boolean not null default true;
+
+-- Players online now (seen in the last 90 s), visible ones only, friends first.
+create or replace function public.online_players(p_q text default '')
+returns setof jsonb language plpgsql stable security definer set search_path = public as $$
+declare me uuid := auth.uid(); q text := btrim(coalesce(p_q, ''));
+begin
+  if me is null then raise exception 'not_authenticated'; end if;
+  q := replace(replace(replace(q, '\', '\\'), '%', '\%'), '_', '\_');
+  return query
+  select jsonb_build_object(
+      'id', p.id, 'name', p.name, 'avatar', p.avatar_path, 'city', p.city,
+      'relation', case when f.status = 'accepted' then 'friend'
+                       when f.status = 'pending' and f.requester = me then 'outgoing'
+                       when f.status = 'pending' then 'incoming' else 'none' end,
+      'table', (select jsonb_build_object('id', t.id, 'status', t.status, 'size', t.size, 'mode', t.mode, 'target', t.target,
+                                          'stake', t.stake, 'is_demo', t.is_demo,
+                                          'seated', (select count(*) from public.table_seats x where x.table_id = t.id))
+                from public.table_seats s join public.game_tables t on t.id = s.table_id
+                where s.user_id = p.id and s.status = 'held' and t.status in ('waiting','playing') limit 1))
+  from public.presence pr
+  join public.profiles p on p.id = pr.user_id
+  left join public.friendships f on f.user_a = least(me, p.id) and f.user_b = greatest(me, p.id)
+  where pr.last_seen > now() - interval '90 seconds' and p.id <> me and p.show_online and not p.suspended
+    and (q = '' or p.name::text ilike q || '%')
+  order by (f.status = 'accepted') desc nulls last, p.name
+  limit 100;
+end $$;
+
+create or replace function public.profile_set_show_online(p_show boolean)
+returns void language plpgsql security definer set search_path = public as $$
+begin
+  if auth.uid() is null then raise exception 'not_authenticated'; end if;
+  update public.profiles set show_online = coalesce(p_show, true) where id = auth.uid();
+end $$;
+
+create or replace function public.table_invite(p_table uuid, p_friend uuid)
+returns bigint language plpgsql security definer set search_path = public as $$
+declare me uuid := auth.uid(); t public.game_tables; v_id bigint;
+begin
+  if me is null then raise exception 'not_authenticated'; end if;
+  select * into t from public.game_tables where id = p_table;
+  if not found or t.status <> 'waiting' then raise exception 'table_unavailable'; end if;
+  if not exists (select 1 from public.table_seats where table_id = p_table and user_id = me and status = 'held') then
+    raise exception 'not_seated';
+  end if;
+  -- Friends: any time. Other players: only while they are online and visible (not hidden, not suspended).
+  if not exists (select 1 from public.friendships where user_a = least(me, p_friend) and user_b = greatest(me, p_friend) and status = 'accepted')
+     and not exists (select 1 from public.profiles where id = p_friend and show_online and not suspended and public._is_online(id)) then
+    raise exception 'player_offline';
+  end if;
+  if exists (select 1 from public.table_seats where table_id = p_table and user_id = p_friend) then raise exception 'friend_already_at_table'; end if;
+  select id into v_id from public.table_invites where table_id = p_table and to_user = p_friend and status = 'pending';
+  if v_id is not null then return v_id; end if;
+  if (select count(*) from public.table_invites where from_user = me and created_at > now() - interval '10 minutes') >= 20 then
+    raise exception 'too_many_invites';
+  end if;
+  insert into public.table_invites (table_id, from_user, to_user) values (p_table, me, p_friend) returning id into v_id;
+  return v_id;
+end $$;
+
+-- ---------------------------------------------------------------------------
+-- Emoji at the table
+-- ---------------------------------------------------------------------------
+create table if not exists public.table_emotes (
+  id         bigint generated always as identity primary key,
+  table_id   uuid not null references public.game_tables(id) on delete cascade,
+  user_id    uuid not null references public.profiles(id) on delete cascade,
+  seat       int not null,
+  emoji      text not null,
+  created_at timestamptz not null default now()
+);
+create index if not exists table_emotes_table_idx on public.table_emotes (table_id, created_at desc);
+create index if not exists table_emotes_user_idx on public.table_emotes (user_id, created_at desc);
+create index if not exists table_emotes_created_idx on public.table_emotes (created_at);
+alter table public.table_emotes enable row level security;
+-- Only players seated at that table receive its emoji.
+drop policy if exists emotes_select_seated on public.table_emotes;
+create policy emotes_select_seated on public.table_emotes for select to authenticated
+  using (exists (select 1 from public.table_seats s where s.table_id = table_emotes.table_id and s.user_id = auth.uid()));
+revoke all on public.table_emotes from anon, authenticated;
+grant select on public.table_emotes to authenticated;
+do $$ begin
+  alter publication supabase_realtime add table public.table_emotes;
+exception when duplicate_object then null; when undefined_object then raise notice 'supabase_realtime publication not found';
+end $$;
+
+create or replace function public.table_emote(p_table uuid, p_emoji text)
+returns void language plpgsql security definer set search_path = public as $$
+declare me uuid := auth.uid(); v_seat int;
+begin
+  if me is null then raise exception 'not_authenticated'; end if;
+  if p_emoji is null or not (p_emoji = any (array['👍','👏','😂','😎','😮','😱','😡','😭','🤔','🙏','💪','🔥','🎉','💯','👋','🤝'])) then
+    raise exception 'emoji_invalid';
+  end if;
+  select s.seat into v_seat from public.table_seats s join public.game_tables t on t.id = s.table_id
+    where s.table_id = p_table and s.user_id = me and s.status = 'held' and t.status in ('waiting','playing');
+  if v_seat is null then raise exception 'not_seated'; end if;
+  if exists (select 1 from public.table_emotes where user_id = me and created_at > now() - interval '1.5 seconds')
+     or (select count(*) from public.table_emotes where user_id = me and created_at > now() - interval '1 minute') >= 15 then
+    raise exception 'emoji_too_fast';
+  end if;
+  insert into public.table_emotes (table_id, user_id, seat, emoji) values (p_table, me, v_seat, p_emoji);
+  -- Emoji are only for the moment: keep the table small.
+  delete from public.table_emotes where id in (select id from public.table_emotes where created_at < now() - interval '1 day' limit 200);
+end $$;
+
+revoke execute on function public.online_players(text), public.profile_set_show_online(boolean), public.table_emote(uuid, text),
+  public.table_invite(uuid, uuid) from public, anon;
+grant execute on function public.online_players(text), public.profile_set_show_online(boolean), public.table_emote(uuid, text),
+  public.table_invite(uuid, uuid) to authenticated;
+
+-- ===== patch-12-badge.sql (included here for fresh installs) =====
+-- =============================================================================
+-- patch-12-badge.sql  (run AFTER patch-11-online-emoji.sql, in the Supabase SQL Editor)
+-- "Jwè pwofesyonèl" (Pro) badge, sold for 500 HTG with MonCash through Bazik.
+--
+-- * payments.item: 'tokens' (as before) or 'badge_pro'. A badge payment carries 0 tokens.
+-- * profiles.pro_since: set once, when the badge payment is confirmed (webhook or admin).
+--   A badge payment never moves tokens: the ledger is not touched.
+-- * Setting badge_pro_price_htg (default 500). 0 = badge not for sale.
+-- * payment_create_badge(): used by the bazik-pay Edge Function ({ badge: 'pro' }).
+-- * pro_lookup(ids, names): which of these players have the badge (the badge is public).
+-- * admin_set_pro(user, on, reason): admin gives or removes the badge by hand (audited).
+-- Token purchases, withdrawals and games are unchanged. Safe to run more than once.
+-- =============================================================================
+
+alter table public.payments add column if not exists item text not null default 'tokens';
+do $$ begin
+  alter table public.payments add constraint payments_item_check check (item in ('tokens','badge_pro'));
+exception when duplicate_object then null; end $$;
+-- Token payments still need tokens > 0; a badge payment has 0 tokens.
+alter table public.payments drop constraint if exists payments_tokens_check;
+do $$ begin
+  alter table public.payments add constraint payments_tokens_item_check
+    check ((item = 'tokens' and tokens > 0) or (item <> 'tokens' and tokens = 0));
+exception when duplicate_object then null; end $$;
+
+alter table public.profiles add column if not exists pro_since timestamptz;
+
+insert into public.settings(key, value) values ('badge_pro_price_htg', '500'::jsonb) on conflict (key) do nothing;
+
+-- The player asks to buy the Pro badge (MonCash through Bazik only).
+create or replace function public.payment_create_badge()
+returns jsonb language plpgsql security definer set search_path = public as $$
+declare p public.profiles; v_price numeric; v_id uuid;
+begin
+  select * into p from public.profiles where id = auth.uid();
+  if not found then raise exception 'not_authenticated'; end if;
+  if p.suspended then raise exception 'account_suspended'; end if;
+  if p.pro_since is not null then raise exception 'badge_already_owned'; end if;
+  if not public.setting_bool('bazik_payments', false) then raise exception 'bazik_off'; end if;
+  v_price := round(public.setting_num('badge_pro_price_htg', 0), 2);
+  if v_price is null or v_price <= 0 then raise exception 'badge_unavailable'; end if;
+  if (select count(*) from public.payments where user_id = p.id and status = 'pending' and created_at > now() - interval '1 hour') >= 5 then
+    raise exception 'too_many_payments';
+  end if;
+  insert into public.payments(user_id, pack_id, item, tokens, price_htg, provider, payer_phone)
+    values (p.id, null, 'badge_pro', 0, v_price, 'moncash', '') returning id into v_id;
+  insert into public.payment_events(payment_id, kind, data) values (v_id, 'created', jsonb_build_object('item', 'badge_pro'));
+  return jsonb_build_object('id', v_id, 'price_htg', v_price, 'tokens', 0, 'item', 'badge_pro', 'provider', 'moncash', 'phone', '');
+end $$;
+
+-- Gives what was paid for: tokens (ledger, once per payment) or the badge (once per player).
+create or replace function public._payment_deliver(pay public.payments, p_ref text, p_note text, p_actor uuid)
+returns void language plpgsql security definer set search_path = public as $$
+begin
+  if pay.item = 'badge_pro' then
+    update public.profiles set pro_since = coalesce(pro_since, now()) where id = pay.user_id;
+  else
+    perform public._ledger_move(pay.user_id, pay.tokens, 'purchase', p_ref, null, pay.id, p_note, p_actor);
+  end if;
+end $$;
+
+create or replace function public.bz_payment_settle(p_payment uuid, p_order text, p_txn text, p_amount numeric, p_success boolean, p_raw jsonb)
+returns text language plpgsql security definer set search_path = public as $$
+declare pay public.payments;
+begin
+  select * into pay from public.payments where id = p_payment for update;
+  if not found then return 'unknown_payment'; end if;
+  if pay.gateway <> 'bazik' then return 'not_bazik'; end if;
+  if pay.status = 'confirmed' then return 'already_confirmed'; end if;
+  if pay.status not in ('pending','submitted','failed') then return 'closed'; end if;
+  if pay.provider_order is not null and p_order is not null and pay.provider_order <> p_order then
+    insert into public.payment_events(payment_id, kind, data) values (p_payment, 'order_mismatch', p_raw);
+    return 'order_mismatch';
+  end if;
+  if not p_success then
+    update public.payments set status = 'failed', raw = p_raw where id = p_payment;
+    insert into public.payment_events(payment_id, kind, data) values (p_payment, 'bazik_failed', p_raw);
+    return 'failed';
+  end if;
+  if p_amount is null or p_amount < pay.price_htg then
+    insert into public.payment_events(payment_id, kind, data) values (p_payment, 'amount_mismatch', p_raw);
+    return 'amount_mismatch';
+  end if;
+  update public.payments set status = 'confirmed', provider_ref = coalesce(p_txn, p_order), decided_at = now(), raw = p_raw
+    where id = p_payment;
+  perform public._payment_deliver(pay, coalesce(p_txn, p_order), 'moncash', null);
+  insert into public.payment_events(payment_id, kind, data) values (p_payment, 'bazik_confirmed', p_raw);
+  return 'confirmed';
+end $$;
+
+create or replace function public.admin_payment_confirm(p_payment uuid)
+returns boolean language plpgsql security definer set search_path = public as $$
+declare pay public.payments; v_admin uuid := public._require_admin();
+begin
+  select * into pay from public.payments where id = p_payment for update;
+  if not found then raise exception 'payment_not_found'; end if;
+  if pay.status = 'confirmed' then return false; end if;           -- exactly once
+  if pay.status not in ('pending','submitted') then raise exception 'payment_closed'; end if;
+  if pay.provider_ref is null then raise exception 'ref_required'; end if;
+  update public.payments set status = 'confirmed', decided_by = v_admin, decided_at = now() where id = p_payment;
+  perform public._payment_deliver(pay, pay.provider_ref, pay.provider::text, v_admin);
+  insert into public.payment_events(payment_id, kind, data) values (p_payment, 'confirmed', jsonb_build_object('by', v_admin));
+  perform public._audit('payment_confirm', p_payment::text, jsonb_build_object('tokens', pay.tokens, 'item', pay.item, 'user', pay.user_id));
+  return true;
+end $$;
+
+-- Which of these players have the Pro badge. Read-only; the badge is meant to be seen by everyone.
+create or replace function public.pro_lookup(p_ids uuid[] default '{}', p_names text[] default '{}')
+returns jsonb language plpgsql stable security definer set search_path = public as $$
+begin
+  if auth.uid() is null then raise exception 'not_authenticated'; end if;
+  if coalesce(array_length(p_ids, 1), 0) + coalesce(array_length(p_names, 1), 0) > 300 then raise exception 'too_many'; end if;
+  return jsonb_build_object(
+    'ids', coalesce((select jsonb_agg(p.id) from public.profiles p
+                     where p.pro_since is not null and not p.suspended and p.id = any(coalesce(p_ids, '{}'))), '[]'::jsonb),
+    'names', coalesce((select jsonb_agg(p.name::text) from public.profiles p
+                       where p.pro_since is not null and not p.suspended and p.name = any(coalesce(p_names, '{}')::citext[])), '[]'::jsonb));
+end $$;
+
+create or replace function public.admin_set_pro(p_user uuid, p_on boolean, p_reason text)
+returns void language plpgsql security definer set search_path = public as $$
+begin
+  perform public._require_admin();
+  if char_length(trim(coalesce(p_reason, ''))) < 5 then raise exception 'reason_required'; end if;
+  update public.profiles set pro_since = case when p_on then coalesce(pro_since, now()) end where id = p_user;
+  if not found then raise exception 'player_not_found'; end if;
+  perform public._audit(case when p_on then 'badge_give' else 'badge_remove' end, p_user::text,
+    jsonb_build_object('reason', trim(p_reason)));
+end $$;
+
+create or replace function public.shop_info()
+returns jsonb language sql stable security definer set search_path = public as $$
+  select jsonb_build_object(
+    'sales_open', public.setting_bool('sales_open', false),
+    'bazik_payments', public.setting_bool('bazik_payments', false),
+    'buy_htg_per_token', public.setting_num('buy_htg_per_token', 0),
+    'buy_min_tokens', public.setting_int('buy_min_tokens', 10),
+    'buy_max_tokens', public.setting_int('buy_max_tokens', 30000),
+    'withdrawals_open', public.setting_bool('withdrawals_open', false) and public.setting_num('token_htg_rate', 0) > 0,
+    'token_htg_rate', public.setting_num('token_htg_rate', 0),
+    'withdraw_min_tokens', public.setting_int('withdraw_min_tokens', 100),
+    'withdraw_max_tokens', public.setting_int('withdraw_max_tokens', 20000),
+    'withdraw_fee_percent', public.setting_num('withdraw_fee_percent', 0),
+    'badge_pro_price_htg', public.setting_num('badge_pro_price_htg', 0));
+$$;
+
+create or replace function public.admin_set_setting(p_key text, p_value jsonb)
+returns void language plpgsql security definer set search_path = public as $$
+declare
+  raw text := p_value #>> '{}';
+  n numeric; b boolean; v jsonb;
+  bools text[] := array['sales_open','demo_mode','two_player_draw','kabes_same_ends','admin_require_mfa','bazik_payments','withdrawals_open'];
+  -- key -> [min, max, whole number?]
+  lim jsonb := '{
+    "rake_percent": [0, 50, true], "demo_bonus": [0, 1000000, true], "min_stake": [1, 10000000, true], "max_stake": [1, 1000000000, true],
+    "turn_seconds": [15, 120, true], "reveal_seconds": [2, 30, true], "token_htg_rate": [0, 1000, false],
+    "withdraw_min_tokens": [1, 10000000, true], "withdraw_max_tokens": [1, 10000000, true], "withdraw_fee_percent": [0, 50, false],
+    "withdraw_auto_daily_htg": [0, 1000000, true], "buy_htg_per_token": [0, 1000, false],
+    "buy_min_tokens": [1, 10000000, true], "buy_max_tokens": [1, 10000000, true], "badge_pro_price_htg": [0, 75000, true]}';
+begin
+  perform public._require_admin();
+  if p_key = any(bools) then
+    b := public._to_bool(raw);
+    if b is null then raise exception 'setting_bool_expected'; end if;
+    v := to_jsonb(b);
+  elsif lim ? p_key then
+    n := public._to_num(raw);
+    if n is null then raise exception 'setting_number_expected'; end if;
+    if (lim -> p_key ->> 2)::boolean and n <> trunc(n) then raise exception 'setting_whole_number'; end if;
+    if n < (lim -> p_key ->> 0)::numeric or n > (lim -> p_key ->> 1)::numeric then raise exception 'setting_out_of_range'; end if;
+    if p_key = 'max_stake' and n < public.setting_int('min_stake', 1) then raise exception 'setting_min_max'; end if;
+    if p_key = 'min_stake' and n > public.setting_int('max_stake', 1000000) then raise exception 'setting_min_max'; end if;
+    if p_key = 'withdraw_max_tokens' and n < public.setting_int('withdraw_min_tokens', 100) then raise exception 'setting_min_max'; end if;
+    if p_key = 'withdraw_min_tokens' and n > public.setting_int('withdraw_max_tokens', 20000) then raise exception 'setting_min_max'; end if;
+    if p_key = 'buy_max_tokens' and n < public.setting_int('buy_min_tokens', 10) then raise exception 'setting_min_max'; end if;
+    if p_key = 'buy_min_tokens' and n > public.setting_int('buy_max_tokens', 30000) then raise exception 'setting_min_max'; end if;
+    v := to_jsonb(n);
+  elsif p_key in ('moncash_number','natcash_number') then
+    if char_length(trim(coalesce(raw, ''))) > 40 then raise exception 'setting_out_of_range'; end if;
+    v := to_jsonb(trim(coalesce(raw, '')));
+  else
+    raise exception 'invalid_setting';
+  end if;
+  insert into public.settings(key, value, updated_at) values (p_key, v, now())
+    on conflict (key) do update set value = excluded.value, updated_at = now();
+  perform public._audit('setting', p_key, jsonb_build_object('value', v));
+end $$;
+
+revoke execute on function public._payment_deliver(public.payments, text, text, uuid) from public, anon, authenticated;
+revoke execute on function public.payment_create_badge(), public.pro_lookup(uuid[], text[]),
+  public.admin_set_pro(uuid, boolean, text) from public, anon;
+grant execute on function public.payment_create_badge(), public.pro_lookup(uuid[], text[]),
+  public.admin_set_pro(uuid, boolean, text), public.shop_info(), public.admin_set_setting(text, jsonb) to authenticated;
+revoke execute on function public.bz_payment_settle(uuid, text, text, numeric, boolean, jsonb) from public, anon, authenticated;

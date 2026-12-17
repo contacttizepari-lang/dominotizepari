@@ -23,6 +23,9 @@ export interface Profile {
   city?: string | null;
   bio?: string | null;
   name_changed_at?: string | null;
+  show_online?: boolean;
+  /** Set when the player bought (or was given) the "Jwè pwofesyonèl" badge. */
+  pro_since?: string | null;
   created_at?: string;
   self_excluded_until: string | null;
 }

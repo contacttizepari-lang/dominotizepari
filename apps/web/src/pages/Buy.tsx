@@ -1,16 +1,18 @@
 import { useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { Chip, Empty, ErrorBox, Page, Spinner, TitleBar } from '../components/ui';
+import { Empty, ErrorBox, Page, Spinner, TitleBar } from '../components/ui';
 import { supabase } from '../lib/supabase';
 import { callFn, rpc } from '../lib/api';
 import { fmt } from '../lib/format';
 import { useSession } from '../lib/session';
+import { ProBadge } from '../lib/pro';
+import { PackDomino, V3Icon } from '../components/v3';
 
 interface Pack { id: number; tokens: number; price_htg: number | null }
 interface Pending { id: string; instructions: string[] }
 interface Created { id: string; price_htg: number; tokens: number; merchant_number: string; provider: string; phone: string }
-export interface ShopInfo { sales_open?: boolean; bazik_payments: boolean; buy_htg_per_token?: number; buy_min_tokens?: number; buy_max_tokens?: number; withdrawals_open: boolean; token_htg_rate: number; withdraw_min_tokens: number; withdraw_max_tokens: number; withdraw_fee_percent: number }
-interface PaymentRow { id: string; tokens: number; price_htg: number; provider: string; status: string; created_at: string; reject_reason: string | null }
+export interface ShopInfo { sales_open?: boolean; bazik_payments: boolean; buy_htg_per_token?: number; buy_min_tokens?: number; buy_max_tokens?: number; withdrawals_open: boolean; token_htg_rate: number; withdraw_min_tokens: number; withdraw_max_tokens: number; withdraw_fee_percent: number; badge_pro_price_htg?: number }
+interface PaymentRow { id: string; item?: string; tokens: number; price_htg: number; provider: string; status: string; created_at: string; reject_reason: string | null }
 
 const CUSTOM = -1;
 const STATUS: Record<string, string> = {
@@ -41,7 +43,7 @@ export default function Buy() {
     rpc<ShopInfo>('shop_info').then(setShop).catch(() => setShop(null));
     const [p, r] = await Promise.all([
       supabase.from('token_packs').select('id, tokens, price_htg').order('sort'),
-      supabase.from('payments').select('id, tokens, price_htg, provider, status, created_at, reject_reason').order('created_at', { ascending: false }).limit(5),
+      supabase.from('payments').select('*').order('created_at', { ascending: false }).limit(5),
     ]);
     if (p.error) return setError('Nou pa t ka chaje pakè yo.');
     setPacks(p.data as Pack[]);
@@ -156,51 +158,72 @@ export default function Buy() {
       ) : (
         <>
           <div className="section-label">Chwazi yon pakè</div>
-          <div className="packs">
+          <div className="packs3">
             {packs.map((p, k) => (
-              <button key={p.id} className="pack" aria-pressed={pack === p.id} disabled={!p.price_htg} onClick={() => setPack(p.id)}>
-                <span className="pack-chips">{Array.from({ length: Math.min(3, k + 1) }, (_, j) => <Chip key={j} size={30} />)}</span>
-                <span className="pack-tokens">{fmt(p.tokens)}</span>
-                <span className="pack-price">{p.price_htg ? `${fmt(p.price_htg)} HTG` : 'Pa disponib'}</span>
+              <button key={p.id} className="pack3" aria-pressed={pack === p.id} disabled={!p.price_htg} onClick={() => setPack(p.id)}>
+                <span className="pk-ic"><PackDomino k={k} /></span>
+                <b>{fmt(p.tokens)}</b>
+                <span>{p.price_htg ? `${fmt(p.price_htg)} HTG` : 'Pa disponib'}</span>
               </button>
             ))}
           </div>
           {customOn && (
             <>
-              <button className="radio-row" role="radio" aria-checked={pack === CUSTOM} aria-pressed={pack === CUSTOM} onClick={() => setPack(CUSTOM)}>
-                <span>Lòt kantite <small className="muted">· {fmt(rate)} HTG pou 1 token</small></span><span className="radio-dot" aria-hidden />
-              </button>
-              {pack === CUSTOM && (
-                <label className="field">Konbyen token ou vle?
-                  <input type="number" inputMode="numeric" min={minT} max={maxT} placeholder={`${fmt(minT)} – ${fmt(maxT)}`} value={amount} onChange={e => setAmount(e.target.value)} autoFocus />
+              <div className={'custom3' + (pack === CUSTOM ? ' on' : '')} onClick={() => setPack(CUSTOM)}>
+                <div className="c-lbl"><b>Lòt kantite</b><small>{fmt(rate)} HTG pou 1 token</small></div>
+                <label className="c-field">
+                  <input type="number" inputMode="numeric" min={minT} max={maxT} placeholder={`${fmt(minT)} – ${fmt(maxT)}`} value={amount}
+                    onFocus={() => setPack(CUSTOM)} onChange={e => { setPack(CUSTOM); setAmount(e.target.value); }} aria-label="Konbyen token ou vle?" />
+                  <span>token</span>
                 </label>
-              )}
+              </div>
               {customErr && <p className="small" style={{ color: 'var(--danger)', margin: 0 }}>{customErr}</p>}
             </>
           )}
           <div className="section-label">Kijan w ap peye?</div>
           <div className="stack-10" role="radiogroup">
             {(shop?.bazik_payments ? ['moncash'] as const : ['moncash', 'natcash'] as const).map(p => (
-              <button key={p} className="radio-row" role="radio" aria-checked={provider === p} aria-pressed={provider === p} onClick={() => setProvider(p)}>
-                <span>{p === 'moncash' ? 'MonCash' : 'NatCash'}{p === 'moncash' && shop?.bazik_payments && <small className="muted"> · otomatik</small>}</span><span className="radio-dot" aria-hidden />
+              <button key={p} className="pay3" role="radio" aria-checked={provider === p} aria-pressed={provider === p} onClick={() => setProvider(p)}>
+                <span className={'pay-logo ' + p}>{p === 'moncash' ? <>Mon<br />Cash</> : <>Nat<br />Cash</>}</span>
+                <span className="pay-t"><b>{p === 'moncash' ? 'MonCash' : 'NatCash'}</b>
+                  <small>{p === 'moncash' && shop?.bazik_payments ? 'Otomatik · token yo rive touswit' : 'Admin konfime l nan kèk minit'}</small></span>
+                <span className="radio3" aria-hidden />
               </button>
             ))}
           </div>
           {!auto && <label className="field">Nimewo telefòn<input type="tel" inputMode="tel" placeholder="+509" value={phone} onChange={e => setPhone(e.target.value)} /></label>}
           {error && <ErrorBox message={error} />}
-          {pack === CUSTOM ? (n > 0 && <div className="summary mt-auto"><span>{fmt(n)} token</span><b>{fmt(customPrice)} HTG</b></div>) : (() => { const sel = packs.find(p => p.id === pack); return sel ? (
-            <div className="summary mt-auto"><span>{fmt(sel.tokens)} token</span><b>{sel.price_htg ? `${fmt(sel.price_htg)} HTG` : ''}</b></div>
-          ) : null; })()}
-          <button className="btn primary big" disabled={busy || !ready} onClick={pay}>{busy ? 'Tann…' : auto ? 'Peye ak MonCash' : 'Peye kounye a'}</button>
-          {auto && <p className="small center">W ap ale sou paj MonCash la pou peye. Token yo antre otomatikman lè peman an pase.</p>}
+          {(() => {
+            const sel = pack === CUSTOM ? (n > 0 ? { tokens: n, price: customPrice } : null)
+              : (() => { const x = packs.find(p => p.id === pack); return x && x.price_htg ? { tokens: x.tokens, price: Number(x.price_htg) } : null; })();
+            const label = provider === 'moncash' ? 'MonCash' : 'NatCash';
+            return (
+              <div className="sum3">
+                {sel && <div className="r"><span>Token</span><b>{fmt(sel.tokens)}</b></div>}
+                {sel && profile && <div className="r"><span>Balans apre</span><b>{fmt(profile.balance + sel.tokens)} token</b></div>}
+                <div className="tot"><span>Total pou peye</span><b>{sel ? `${fmt(sel.price)} HTG` : '—'}</b></div>
+                <button className="btn v3 big3" disabled={busy || !ready} onClick={pay}>
+                  {busy ? 'Tann…' : sel ? `Peye ${fmt(sel.price)} HTG ak ${label}` : 'Peye kounye a'}
+                </button>
+                <div className="safe"><V3Icon n="lock" s={14} />{auto ? 'W ap fini peman an sou paj MonCash la. Token yo antre otomatikman.' : 'Ou voye kòb la, epi admin nan konfime l.'}</div>
+              </div>
+            );
+          })()}
         </>
+      )}
+      {!pending && shop?.bazik_payments && Number(shop.badge_pro_price_htg ?? 0) > 0 && !profile?.pro_since && (
+        <Link className="pro-offer" to="/badj">
+          <ProBadge big />
+          <b>{fmt(Number(shop.badge_pro_price_htg))} HTG →</b>
+          <span>Vin Jwè pwofesyonèl: badj lò bò non w ke tout jwè wè.</span>
+        </Link>
       )}
       {recent.length > 0 && (
         <section className="stack-8">
           <h2 className="h2">Dènye acha ou yo</h2>
           {recent.map(p => (
             <div key={p.id} className={'pay-row ' + p.status}>
-              <span>{fmt(p.tokens)} token · {p.provider === 'moncash' ? 'MonCash' : 'NatCash'}</span>
+              <span>{p.item === 'badge_pro' ? 'Badj Jwè pwofesyonèl' : `${fmt(p.tokens)} token`} · {p.provider === 'moncash' ? 'MonCash' : 'NatCash'}</span>
               <span>{STATUS[p.status]}{p.reject_reason ? ` (${p.reject_reason})` : ''}</span>
             </div>
           ))}

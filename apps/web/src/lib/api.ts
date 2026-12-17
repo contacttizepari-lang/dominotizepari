@@ -31,6 +31,8 @@ const MESSAGES: Record<string, string> = {
   payment_closed: 'Peman sa a deja fèmen.',
   ref_required: 'Pa gen referans pou peman sa a.',
   reason_required: 'Ou dwe bay yon rezon.',
+  badge_already_owned: 'Ou deja gen badj Jwè pwofesyonèl la.',
+  badge_unavailable: 'Badj la pa an vant pou kounye a.',
   not_admin: 'Aksyon sa a se pou admin sèlman.',
   mfa_required: 'Ou dwe verifye kòd 2 etap la.',
   not_authenticated: 'Ou dwe konekte ankò.',
@@ -74,6 +76,9 @@ const MESSAGES: Record<string, string> = {
   name_change_at_table: 'Ou pa ka chanje non pandan w chita sou yon tab.',
   phone_taken: 'Nimewo sa a deja sou yon lòt kont.',
   invalid_avatar: 'Foto a pa bon. Eseye ankò.',
+  player_offline: 'Jwè sa a pa online ankò. Ou ka envite l lè l tounen.',
+  emoji_invalid: 'Emoji sa a pa disponib.',
+  emoji_too_fast: 'Ralanti yon ti kras ak emoji yo.',
 };
 
 export class ApiError extends Error {}

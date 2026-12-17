@@ -19,6 +19,9 @@ export const validTarget = (mode: 'pati' | 'pwen', target: number) =>
 
 export const pips = (t: Tile) => t[0] + t[1];
 export const isDouble = (t: Tile) => t[0] === t[1];
+/** 2 kabès: the last tile is not a double and its two halves fit the two ends, one each. */
+export const isKabes = ([a, b]: Tile, [e0, e1]: readonly [number, number]) =>
+  a !== b && ((a === e0 && b === e1) || (a === e1 && b === e0));
 export const handPoints = (h: Tile[]) => h.reduce((s, t) => s + pips(t), 0);
 
 /** Returns an integer in [0, n). Must be cryptographically secure on the server. */
@@ -63,8 +66,6 @@ export interface MatchOptions {
   target: number;
   /** 2 players: draw from the stock when stuck (default true). Otherwise just pass. */
   twoPlayerDraw?: boolean;
-  /** Ends show the same number and the last (non-double) tile matches: counts as 2 kabès (default true). */
-  kabesOnSameEnds?: boolean;
   rng?: Rng;
 }
 
@@ -73,7 +74,6 @@ export class Match {
   readonly mode: Mode;
   readonly target: number;
   readonly twoPlayerDraw: boolean;
-  readonly kabesOnSameEnds: boolean;
   private readonly rng: Rng;
 
   scores: number[];
@@ -101,7 +101,6 @@ export class Match {
     this.mode = o.mode;
     this.target = o.target;
     this.twoPlayerDraw = o.twoPlayerDraw ?? true;
-    this.kabesOnSameEnds = o.kabesOnSameEnds ?? true;
     this.rng = o.rng ?? webCryptoRng;
     this.scores = Array(this.n).fill(0);
     this.kabes = Array(this.n).fill(0);
@@ -166,11 +165,9 @@ export class Match {
     const tile = hand[i]!;
     const ends = this.ends();
     // 2 kabès is decided BEFORE the tile leaves the hand and the ends change.
-    let kabes = false;
-    if (hand.length === 1 && !isDouble(tile) && ends) {
-      const fitsBoth = tile.includes(ends[0]) && tile.includes(ends[1]);
-      kabes = fitsBoth && (this.kabesOnSameEnds || ends[0] !== ends[1]);
-    }
+    // Each half must fit a DIFFERENT end: 6/2 on ends 6 and 2 is 2 kabès. If only one half
+    // fits both ends (6/2 on ends 2 and 2), it is a plain tonbe. A double is never 2 kabès.
+    const kabes = hand.length === 1 && !!ends && isKabes(tile, ends);
     const [a, b] = hand.splice(i, 1)[0]!;
     if (!ends) this.chain.push([a, b]);
     else if (side === 'L') { this.chain.unshift(b === ends[0] ? [a, b] : [b, a]); this.first++; }

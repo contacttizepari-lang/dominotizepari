@@ -87,3 +87,34 @@ export function presenceLabel(f: Friend) {
   if (h < 24) return `Te la ${h} è de sa`;
   return `Te la ${Math.round(h / 24)} jou de sa`;
 }
+
+export interface OnlinePlayer {
+  id: string; name: string; avatar: string | null; city: string | null;
+  relation: 'friend' | 'incoming' | 'outgoing' | 'none';
+  table: FriendTable | null;
+}
+
+/** Everyone online now (players who hide themselves are left out). Refreshes every 20 s while shown. */
+export function useOnlinePlayers(enabled = true) {
+  const { session } = useSession();
+  const [list, setList] = useState<OnlinePlayer[] | null>(null);
+  const [error, setError] = useState('');
+  const load = useCallback(async () => {
+    try { setList((await rpc<OnlinePlayer[]>('online_players', { p_q: '' })) ?? []); setError(''); }
+    catch (e) { setError((e as Error).message); setList(l => l ?? []); }
+  }, []);
+  useEffect(() => {
+    if (!enabled || !session) return;
+    void load();
+    const t = setInterval(() => { if (document.visibilityState === 'visible') void load(); }, 20_000);
+    return () => clearInterval(t);
+  }, [enabled, session, load]);
+  return { list, error, reload: load };
+}
+
+/** "Online", "Ap jwe", "Ap tann sou yon tab" for any online player. */
+export function onlineLabel(p: { table: FriendTable | null }) {
+  if (p.table?.status === 'playing') return 'Online · ap jwe';
+  if (p.table?.status === 'waiting') return 'Online · ap tann sou yon tab';
+  return 'Online';
+}

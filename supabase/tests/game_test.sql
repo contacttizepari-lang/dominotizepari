@@ -106,6 +106,17 @@ begin
   update public.game_hands set tiles = '[[3,3]]' where table_id = tid and seat = 0;
   perform public.game_play(tid, 0, 'R');
   if (select result->>'reason' from public.game_tables where id = tid) <> 'doub' then raise exception 'FAIL doub'; end if;
+  -- one half fitting both ends is NOT kabès: 6/2 on ends 2 and 2 = tonbe
+  update public.game_tables set result = null, chain = '[[2,4],[4,2]]', turn = 0, stock_count = 0, scores = '{0,0}' where id = tid;
+  update public.game_hands set tiles = '[[6,2]]' where table_id = tid and seat = 0;
+  perform public.game_play(tid, 0, 'R');
+  if (select result->>'reason' from public.game_tables where id = tid) <> 'tonbe' then raise exception 'FAIL 6/2 on 2-2 must be tonbe'; end if;
+  if (select scores[1] from public.game_tables where id = tid) <> 2 then raise exception 'FAIL tonbe points'; end if;
+  -- each half on a different end: 6/2 on ends 6 and 2 = kabès
+  update public.game_tables set result = null, chain = '[[6,4],[4,2]]', turn = 0, stock_count = 0, scores = '{0,0}' where id = tid;
+  update public.game_hands set tiles = '[[2,6]]' where table_id = tid and seat = 0;
+  perform public.game_play(tid, 0, 'R');
+  if (select result->>'reason' from public.game_tables where id = tid) <> 'kabes' then raise exception 'FAIL 6/2 on 6-2 must be kabes'; end if;
   -- out of turn / illegal
   update public.game_tables set result = null, chain = '[[1,2]]', turn = 1 where id = tid;
   update public.game_hands set tiles = '[[6,6],[2,5]]' where table_id = tid and seat = 0;

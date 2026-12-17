@@ -71,7 +71,7 @@ begin
   -- Invitation: A creates a demo table, invites B; B sees it and accepts = seated, stake taken.
   perform pg_temp.as_user(a);
   tid := public.table_create(2, 'pati', 1, 100, true);
-  perform pg_temp.expect(format('select public.table_invite(%L, %L)', tid, c), 'not_friends');
+  perform pg_temp.expect(format('select public.table_invite(%L, %L)', tid, c), 'player_offline');   -- stranger and offline
   inv := public.table_invite(tid, b);
   if public.table_invite(tid, b) <> inv then raise exception 'FAIL duplicate invite'; end if;
   select x into l from public.friends_list() x;

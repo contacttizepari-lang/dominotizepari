@@ -19,6 +19,7 @@ const Withdraw = lazy(() => import('./pages/Withdraw'));
 const Rules = lazy(() => import('./pages/Rules'));
 const Admin = lazy(() => import('./pages/Admin'));
 const Friends = lazy(() => import('./pages/Friends'));
+const Badge = lazy(() => import('./pages/Badge'));
 
 function Private({ children }: { children: ReactNode }) {
   const { session, loading } = useSession();
@@ -50,6 +51,7 @@ export default function App() {
           <Route path="/top10" element={f(<Top10 />)} />
           <Route path="/istwa" element={f(<History />)} />
           <Route path="/zanmi" element={f(<Friends />)} />
+          <Route path="/badj" element={f(<Badge />)} />
           <Route path="/admin" element={p(<Admin />)} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>

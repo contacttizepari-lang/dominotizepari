@@ -71,18 +71,25 @@ export function Page({ children, nav = false, className = '', size = 'medium' }:
 }
 
 export function BottomNav() {
-  const items = [['/akey', 'Akèy'], ['/jwe', 'Jwe'], ['/zanmi', 'Zanmi'], ['/top10', 'Top 10'], ['/pwofil', 'Pwofil']] as const;
+  // v3: "Jwe" sits in the middle as a raised green domino.
+  const items = [['/akey', 'Akèy'], ['/zanmi', 'Zanmi'], ['/jwe', 'Jwe'], ['/top10', 'Top 10'], ['/pwofil', 'Pwofil']] as const;
   const { incoming, invites } = useFriends();
   const badge = incoming + invites.length;
   return (
     <nav className="bottom-nav" aria-label="Meni">
       <Link className="nav-logo" to="/akey" aria-label="Tize Pari"><Logo /></Link>
       {items.map(([to, label]) => (
-        <NavLink key={to} to={to} aria-label={to === '/zanmi' && badge > 0 ? `${label}, ${badge} nouvo` : undefined}>
-          <span className="nav-ic">
-            <svg viewBox="0 0 24 24" aria-hidden>{NAV_ICONS[to]}</svg>
-            {to === '/zanmi' && badge > 0 && <span className="count-badge">{badge > 9 ? '9+' : badge}</span>}
-          </span>
+        <NavLink key={to} to={to} className={to === '/jwe' ? 'nav-play' : undefined} aria-label={to === '/zanmi' && badge > 0 ? `${label}, ${badge} nouvo` : undefined}>
+          {to === '/jwe' ? (
+            <span className="play-tile" aria-hidden>
+              <svg viewBox="0 0 22 44" width="18" height="36"><rect x=".5" y=".5" width="21" height="43" rx="3.5" fill="#FFFDF6" /><rect x="3" y="21.4" width="16" height="1.2" rx=".6" fill="#042350" /><circle cx="11" cy="22" r="1.3" fill="#C9A84A" />{[[5, 5], [17, 5], [5, 11], [17, 11], [5, 17], [17, 17]].flatMap(([x, y], k) => [<circle key={'a' + k} cx={x} cy={y} r="2.3" fill="#042350" />, <circle key={'b' + k} cx={x} cy={y! + 22} r="2.3" fill="#042350" />])}</svg>
+            </span>
+          ) : (
+            <span className="nav-ic">
+              <svg viewBox="0 0 24 24" aria-hidden>{NAV_ICONS[to]}</svg>
+              {to === '/zanmi' && badge > 0 && <span className="count-badge">{badge > 9 ? '9+' : badge}</span>}
+            </span>
+          )}
           <span className="nav-label">{label}</span>
         </NavLink>
       ))}

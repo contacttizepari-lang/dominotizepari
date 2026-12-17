@@ -7,6 +7,7 @@ import { callFn, pingBazik, rpc } from '../lib/api';
 import { Avatar, ErrorBox, Spinner } from '../components/ui';
 import { fmt, goal } from '../lib/format';
 import { useSession } from '../lib/session';
+import { forgetPros, ProBadge, usePros } from '../lib/pro';
 
 type Tab = 'apesi' | 'peman' | 'retre' | 'pake' | 'jwe' | 'ledger' | 'ajiste' | 'tab' | 'flag' | 'parametr' | 'odit';
 
@@ -103,7 +104,7 @@ interface Overview {
   wd_open: number; wd_open_htg: number; wd_review: number; tokens: number; accounts: number; new_today: number; new_yesterday: number;
   live_tables: number; live_pot: number; payments_waiting: number; flags: number; series: { day: string; dep: number; wd: number; new: number }[];
 }
-type PaymentRow = { id: string; tokens: number; price_htg: number; provider: string; payer_phone: string; provider_ref: string | null; status: string; created_at: string; name: string; gateway?: string | null };
+type PaymentRow = { id: string; tokens: number; price_htg: number; provider: string; payer_phone: string; provider_ref: string | null; status: string; created_at: string; name: string; gateway?: string | null; item?: string };
 type WdRow = { id: string; name: string; balance: number; tokens: number; amount_htg: number; fee_htg: number; provider: string; phone: string;
   first_name: string; last_name: string; status: string; reference: string; provider_txn: string | null; failure_reason: string | null;
   created_at: string; updated_at: string; decided_at: string | null; sent_at: string | null };
@@ -380,7 +381,7 @@ function PayConfirmCard({ bump, count, go }: { bump: () => void; count: number; 
           <div key={p.id} className="prow">
             <Avatar name={p.name} tone={tone(p.name)} />
             <div className="grow"><b>{p.name}</b><div className="fine">{p.provider === 'moncash' ? 'MonCash' : 'NatCash'} · {mask(p.payer_phone)}</div><div className="mono">Ref: {p.provider_ref ?? '—'}</div></div>
-            <div className="right"><b>{fmt(p.price_htg)} HTG</b><div className="fine">{fmt(p.tokens)} tk</div></div>
+            <div className="right"><b>{fmt(p.price_htg)} HTG</b><div className="fine">{p.item === 'badge_pro' ? 'Badj Pro' : `${fmt(p.tokens)} tk`}</div></div>
             <button className="sq g" disabled={!p.provider_ref} title="Konfime" aria-label={`Konfime peman ${p.name}`} onClick={() => act(p.id, 'confirm')}><I n="check" s={18} /></button>
             <button className="sq r" title="Refize" aria-label={`Refize peman ${p.name}`} onClick={() => act(p.id, 'reject')}><I n="x" s={16} /></button>
           </div>))}
@@ -466,7 +467,7 @@ function Payments({ bump }: { bump: () => void }) {
             <tr key={p.id}>
               <td>{when(p.created_at)}</td><td><b>{p.name}</b></td>
               <td><Method p={p.provider} /><div className="mono">{full(p.payer_phone)}</div></td>
-              <td><b>{fmt(p.price_htg)} HTG</b><div className="fine">{fmt(p.tokens)} token</div></td>
+              <td><b>{fmt(p.price_htg)} HTG</b><div className="fine">{p.item === 'badge_pro' ? 'Badj Jwè pwofesyonèl' : `${fmt(p.tokens)} token`}</div></td>
               <td className="mono">{p.provider_ref ?? '—'}{p.gateway === 'bazik' && <div className="fine">Bazik</div>}</td>
               <td><St s={p.status} /></td>
               <td className="act">{(p.status === 'submitted' || p.status === 'pending') && <>
@@ -638,6 +639,14 @@ function Users({ initial, onSend }: { initial: string; onSend: (u: UserRow) => v
     if (!password) return;
     try { await rpc('admin_reset_password', { p_user: u.id, p_password: password }); alert('Modpas la chanje.'); } catch (e) { alert((e as Error).message); }
   };
+  const pro = usePros((data ?? []).map(u => u.id));
+  const setPro = async (u: UserRow, on: boolean) => {
+    const reason = prompt(on ? `Bay ${u.name} badj Jwè pwofesyonèl la gratis. Rezon (omwen 5 karaktè):` : `Retire badj Jwè pwofesyonèl ${u.name}. Rezon (omwen 5 karaktè):`);
+    if (!reason) return;
+    try { await rpc('admin_set_pro', { p_user: u.id, p_on: on, p_reason: reason }); alert(on ? 'Badj la bay.' : 'Badj la retire.'); }
+    catch (e) { alert((e as Error).message); }
+    forgetPros(); void load();
+  };
   const clearProfile = async (u: UserRow) => {
     if (!confirm(`Efase foto ak ti mesaj ${u.name}?`)) return;
     try { await rpc('admin_clear_profile', { p_user: u.id }); alert('Foto ak mesaj la efase.'); } catch (e) { alert((e as Error).message); }
@@ -649,7 +658,7 @@ function Users({ initial, onSend }: { initial: string; onSend: (u: UserRow) => v
           <thead><tr><th>Jwè</th><th>Imèl</th><th>Balans</th><th>Demo</th><th>Match</th><th>Genyen</th><th>Wòl</th><th /></tr></thead>
           <tbody>{data.map(u => (
             <tr key={u.id} className={u.suspended ? 'muted' : ''}>
-              <td><div className="who sm"><Avatar name={u.name} tone={tone(u.name)} /><div><b>{u.name}</b>{u.suspended && <div className="st failed">sispann</div>}</div></div></td>
+              <td><div className="who sm"><Avatar name={u.name} tone={tone(u.name)} /><div><b>{u.name}</b>{pro.id(u.id) && <> <ProBadge /></>}{u.suspended && <div className="st failed">sispann</div>}</div></div></td>
               <td className="fine">{u.email}</td><td><b>{fmt(u.balance)}</b> tk</td><td className="fine">{fmt(Number(u.demo_balance ?? 0))}</td><td>{u.matches_played}</td><td>{u.matches_won}</td>
               <td>{u.role === 'admin' ? <span className="st review">admin</span> : <span className="fine">jwè</span>}</td>
               <td className="act">
@@ -657,6 +666,7 @@ function Users({ initial, onSend }: { initial: string; onSend: (u: UserRow) => v
                 <button className={'mb ' + (u.suspended ? 'g' : 'r')} onClick={() => suspend(u)}>{u.suspended ? 'Reaktive' : 'Sispann'}</button>
                 <button className="mb n" onClick={() => reset(u)}>Chanje modpas</button>
                 <button className="mb n" title="Efase foto ak ti mesaj pwofil la" onClick={() => clearProfile(u)}>Efase foto</button>
+                <button className="mb n" title="Bay oswa retire badj Jwè pwofesyonèl la" onClick={() => setPro(u, !pro.id(u.id))}>{pro.id(u.id) ? 'Retire badj' : 'Bay badj'}</button>
                 <button className="sq n" title="Kopye ID" aria-label="Kopye ID" onClick={() => navigator.clipboard.writeText(u.id)}><I n="copy" s={15} /></button>
               </td>
             </tr>))}
@@ -792,6 +802,7 @@ const SETTINGS: [string, [string, SettingMeta][]][] = [
     ['buy_htg_per_token', { label: 'Pri 1 token (lòt kantite)', kind: 'num', unit: 'HTG', min: 0, max: 1000, note: 'Pou jwè a ka mete kantite token li vle. 0 = pakè sèlman.' }],
     ['buy_min_tokens', { label: 'Minimòm token pou yon acha', kind: 'int', unit: 'token', min: 1, max: 10_000_000 }],
     ['buy_max_tokens', { label: 'Maksimòm token pou yon acha', kind: 'int', unit: 'token', min: 1, max: 10_000_000 }],
+    ['badge_pro_price_htg', { label: 'Pri badj Jwè pwofesyonèl', kind: 'int', unit: 'HTG', min: 0, max: 75_000, note: 'Peye ak MonCash otomatik (Bazik). 0 = badj la pa an vant.' }],
     ['moncash_number', { label: 'Nimewo machann MonCash', kind: 'text', note: 'Pou peman manyèl.' }],
     ['natcash_number', { label: 'Nimewo machann NatCash', kind: 'text', note: 'Pou peman manyèl.' }],
   ]],
@@ -810,7 +821,6 @@ const SETTINGS: [string, [string, SettingMeta][]][] = [
     ['turn_seconds', { label: 'Tan pou chak tou', kind: 'int', unit: 'segonn', min: 15, max: 120, note: 'Pou nouvo tab yo.' }],
     ['reveal_seconds', { label: 'Tan pou montre men yo', kind: 'int', unit: 'segonn', min: 2, max: 30, note: 'Pou nouvo tab yo.' }],
     ['two_player_draw', { label: '2 jwè: pran nan pil la', kind: 'bool', note: 'Pou nouvo tab yo.' }],
-    ['kabes_same_ends', { label: 'Kabès ak menm nonb 2 bout', kind: 'bool', note: 'Pou nouvo tab yo.' }],
   ]],
   ['Sekirite ak tès', [
     ['admin_require_mfa', { label: 'Admin bezwen kòd 2 etap', kind: 'bool', note: 'Kite l aktive.' }],
@@ -924,6 +934,7 @@ function Packs() {
         <ToggleRow st={st} k="sales_open" />
         <ToggleRow st={st} k="bazik_payments" />
         {st.data?.some(x => x.key === 'buy_htg_per_token') && <ValueRow st={st} k="buy_htg_per_token" />}
+        {st.data?.some(x => x.key === 'badge_pro_price_htg') && <ValueRow st={st} k="badge_pro_price_htg" />}
         {warn && <p className="amsg warn">{warn}</p>}
         <Msg text={st.msg} />
       </Card>

@@ -1,16 +1,17 @@
 import { useEffect, useState } from 'react';
+import { usePros } from '../lib/pro';
+import { useFriends } from '../lib/friends';
+import { TableCard, V3Icon } from '../components/v3';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { PATI_TARGETS, PWEN_TARGETS, TARGET_LIMITS, validTarget } from '@tize/engine';
-import { Avatar, Empty, ErrorBox, Icon, Page, Spinner, TitleBar } from '../components/ui';
+import { Empty, ErrorBox, Icon, Page, Spinner } from '../components/ui';
 import { useIsDesktop } from '../components/frame';
-import { toneOf } from './Home';
-import { Domino } from '../components/Domino';
 import { useGame } from '../lib/game';
 import { supabase } from '../lib/supabase';
 import { rpc } from '../lib/api';
 import { useSession } from '../lib/session';
 import { fmt, goal } from '../lib/format';
-import { DemoBadge, DemoRefill } from '../components/wallet';
+import { DemoRefill } from '../components/wallet';
 import type { LobbyTable } from '../lib/types';
 
 export default function Lobby() {
@@ -27,7 +28,12 @@ export default function Lobby() {
   const [busy, setBusy] = useState(false);
   const desktop = useIsDesktop();
   const [filter, setFilter] = useState<'all' | '2' | '4' | 'cheap' | 'real' | 'demo'>('all');
+  const pro = usePros([], (list ?? []).flatMap(t => t.names));
+  const { friends } = useFriends();
+  const friendNames = new Set((friends ?? []).filter(f => f.status === 'friend').map(f => f.name.toLowerCase()));
   const [params] = useSearchParams();
+  // Phone: the create form opens from "Kreye pwòp tab ou" (or /jwe?kreye=1).
+  const [creating, setCreating] = useState(params.get('kreye') === '1');
   // Which wallet pays the stake: real tokens or demo (practice) tokens. /jwe?demo=1 opens on demo.
   const [demo, setDemo] = useState(params.get('demo') === '1');
   // /jwe?envite=<id>&non=<name>: from the Friends page, invite that friend once the table exists.
@@ -98,7 +104,7 @@ export default function Lobby() {
 
   if (desktop) {
     const STAKES = [10, 25, 50, 100, 200, 500];
-    const shown = (list ?? []).filter(t => filter === 'all' || (filter === 'cheap' ? t.stake <= 100 : filter === 'real' ? !t.is_demo : filter === 'demo' ? !!t.is_demo : String(t.size) === filter));
+    const shown = (list ?? []).filter(t => filter === 'all' || (filter === 'cheap' ? t.stake <= 50 : filter === 'real' ? !t.is_demo : filter === 'demo' ? !!t.is_demo : String(t.size) === filter));
     return (
       <div className="lobby-desk">
         <section className="panel create-panel">
@@ -148,34 +154,18 @@ export default function Lobby() {
             <h2 className="h2 big">Tab ki louvri</h2>
             <span className="live-chip"><i />{list ? `${list.length} tab` : '…'}</span>
             <div className="grow" />
-            {([['all', 'Tout'], ['real', 'Reyèl'], ['demo', 'Demo'], ['2', '2 jwè'], ['4', '4 jwè'], ['cheap', 'Miz ≤ 100']] as const).map(([k, l]) => (
+            {([['all', 'Tout'], ['real', 'Reyèl'], ['demo', 'Demo'], ['2', '2 jwè'], ['4', '4 jwè'], ['cheap', 'Miz ≤ 50']] as const).map(([k, l]) => (
               <button key={k} className="filter" aria-pressed={filter === k} onClick={() => setFilter(k)}>{l}</button>
             ))}
           </div>
           {loadError ? <ErrorBox message={loadError} /> : !list ? <Spinner /> : !shown.length ? (
             <Empty>Pa gen tab k ap tann pou kounye a. Kreye youn!</Empty>
           ) : (
-            <div className="table-cards">
-              {shown.map(t => {
-                const host = t.names.filter(Boolean)[0] ?? '…';
-                // seat positions around the mini table: bottom, left, top, right (2 players: bottom, top)
-                const spots = t.size === 2 ? ['b', 't'] : ['b', 'l', 't', 'r'];
-                return (
-                  <article key={t.id} className={'table-card' + (t.is_demo ? ' demo' : '')}>
-                    <div className="mini-felt">
-                      <span className="mini-tiles" aria-hidden><Domino tile={[6, 6]} vertical /><Domino tile={[6, 4]} vertical={false} /></span>
-                      {t.names.map((n, i) => n
-                        ? <span key={i} className={'seat ' + spots[i]}><Avatar name={n} tone={toneOf(n)} /></span>
-                        : <span key={i} className={'seat empty ' + spots[i]} />)}
-                    </div>
-                    <div className="row-between">
-                      <div><b>Tab {host}</b> {t.is_demo && <DemoBadge small />}<div className="sub">{t.size} jwè · {goal(t.mode, t.target)}</div></div>
-                      <div className="right"><b className={'stake' + (t.is_demo ? ' demo-text' : '')}>{fmt(t.stake)}</b><div className="sub">{t.is_demo ? 'token demo' : 'token'}</div></div>
-                    </div>
-                    <button className="btn primary" disabled={!!myTableId || !canAfford(t)} onClick={() => join(t.id)}>{canAfford(t) ? `Antre · pòt ${fmt(t.stake * t.size)}` : `Pa ase ${t.is_demo ? 'token demo' : 'token'}`}</button>
-                  </article>
-                );
-              })}
+            <div className="table-grid3">
+              {shown.map(t => (
+                <TableCard key={t.id} t={t} pro={pro.name} friendNames={friendNames} onJoin={() => join(t.id)}
+                  disabled={!!myTableId || !canAfford(t)} blockedLabel={canAfford(t) ? undefined : 'Pa ase'} />
+              ))}
             </div>
           )}
         </section>
@@ -183,54 +173,67 @@ export default function Lobby() {
     );
   }
 
+  // Phone (v3): the list comes first; "Kreye pwòp tab ou" opens the form.
+  const mine = (list ?? []).filter(t => !!t.is_demo === demo);
+  const shownM = mine.filter(t => filter === 'all' || filter === 'real' || filter === 'demo' || (filter === 'cheap' ? t.stake <= 50 : String(t.size) === filter));
+  const showForm = creating || !!inviteId;
   return (
-    <Page size="wide" nav>
-      <TitleBar title="Kreye yon tab" />
+    <Page size="wide" nav className="v3-lobby">
+      <div className="lobby-head3">
+        <h1>Tab yo</h1>
+        <span className="bal-pill"><b>{profile ? fmt(demo ? profile.demo_balance : profile.balance) : '…'}</b> {unit}</span>
+      </div>
       {myTableId && <Link className="banner" to={`/tab/${myTableId}`}>Ou deja chita sou yon tab. Tounen ladan l →</Link>}
-      <div className="lobby-grid">
-      <section className="stack-12 lobby-create">
-      {inviteId && !myTableId && <p className="ok-box">Kreye tab la, n ap envite <b>{inviteName}</b> otomatikman.</p>}
-      {walletPick('seg')}
-      <div className="seg" role="group" aria-label="Kantite jwè">
-        {([2, 4] as const).map(n => <button key={n} className="choice" aria-pressed={size === n} onClick={() => setSize(n)}>{n} jwè</button>)}
+      <div className="seg3" role="group" aria-label="Ak ki token">
+        <button aria-pressed={!demo} onClick={() => setDemo(false)}>Token reyèl</button>
+        <button className="demo" aria-pressed={demo} onClick={() => setDemo(true)}>Demo</button>
       </div>
-      <div className="seg" role="group" aria-label="Fason pou genyen">
-        <button className="choice" aria-pressed={mode === 'pati'} onClick={() => setMode('pati')}>Pa pati</button>
-        <button className="choice" aria-pressed={mode === 'pwen'} onClick={() => setMode('pwen')}>Pa pwen</button>
-      </div>
-      <label className="field inline">Objektif
-        <select value={custom ? 'custom' : target} onChange={e => { if (e.target.value === 'custom') setCustom(true); else { setCustom(false); setTarget(Number(e.target.value)); } }}>
-          {(mode === 'pati' ? PATI_TARGETS : PWEN_TARGETS).map(v => <option key={v} value={v}>{goal(mode, v)}</option>)}
-          <option value="custom">Lòt kantite…</option>
-        </select>
-      </label>
-      {custom && <label className="field inline">Kantite {mode === 'pati' ? 'pati' : 'pwen'}{customInput('')}</label>}
-      {custom && <p className={'sub' + (targetOk ? '' : ' red')}>Chwazi ant {targetHint}.</p>}
-      <label className="field inline">Miz ({unit})
-        <input type="number" inputMode="numeric" min={1} value={stake} onChange={e => setStake(Math.max(0, Math.floor(Number(e.target.value) || 0)))} />
-      </label>
-      {short}
-      {error && <ErrorBox message={error} />}
-      <button className="btn primary big" disabled={busy || stake < 1 || !targetOk || insufficient || !!myTableId} onClick={create}>
-        {busy ? 'Tann…' : demo ? 'Kreye tab demo a' : 'Kreye tab la'}
-      </button>
-      </section>
-      <section className="stack-10">
-      <h2 className="h2">Tab k ap tann jwè</h2>
-      {loadError ? <ErrorBox message={loadError} /> : !list ? <Spinner /> : !list.length ? (
-        <Empty>Pa gen tab k ap tann pou kounye a. Kreye youn!</Empty>
-      ) : list.map(t => (
-        <div key={t.id} className={'lobby-row' + (t.is_demo ? ' demo' : '')}>
-          <Avatar name={t.names.filter(Boolean)[0] ?? '?'} />
-          <div className="grow">
-            <b>{t.names.filter(Boolean)[0] ?? '…'}</b> {t.is_demo && <DemoBadge small />}
-            <div className="sub">{t.names.filter(Boolean).length}/{t.size} jwè · {goal(t.mode, t.target)} · {fmt(t.stake)} {t.is_demo ? 'token demo' : 'token'}</div>
+      {demo && <p className="wallet-note">Tab demo: ou jwe ak token demo pou pratike. Pa gen komisyon, epi match yo pa konte nan estatistik ak Top 10.</p>}
+      {showForm ? (
+        <section className="card3 stack-12 lobby-create">
+          <div className="row-between"><h2 className="h2">Kreye pwòp tab ou</h2>{!inviteId && <button className="link-btn" onClick={() => setCreating(false)}>Fèmen</button>}</div>
+          {inviteId && !myTableId && <p className="ok-box">Kreye tab la, n ap envite <b>{inviteName}</b> otomatikman.</p>}
+          <div className="seg" role="group" aria-label="Kantite jwè">
+            {([2, 4] as const).map(n => <button key={n} className="choice" aria-pressed={size === n} onClick={() => setSize(n)}>{n} jwè</button>)}
           </div>
-          <button className="btn primary small" disabled={!!myTableId || !canAfford(t)} onClick={() => join(t.id)}>Antre</button>
-        </div>
-      ))}
-      </section>
+          <div className="seg" role="group" aria-label="Fason pou genyen">
+            <button className="choice" aria-pressed={mode === 'pati'} onClick={() => setMode('pati')}>Pa pati</button>
+            <button className="choice" aria-pressed={mode === 'pwen'} onClick={() => setMode('pwen')}>Pa pwen</button>
+          </div>
+          <label className="field inline">Objektif
+            <select value={custom ? 'custom' : target} onChange={e => { if (e.target.value === 'custom') setCustom(true); else { setCustom(false); setTarget(Number(e.target.value)); } }}>
+              {(mode === 'pati' ? PATI_TARGETS : PWEN_TARGETS).map(v => <option key={v} value={v}>{goal(mode, v)}</option>)}
+              <option value="custom">Lòt kantite…</option>
+            </select>
+          </label>
+          {custom && <label className="field inline">Kantite {mode === 'pati' ? 'pati' : 'pwen'}{customInput('')}</label>}
+          {custom && <p className={'sub' + (targetOk ? '' : ' red')}>Chwazi ant {targetHint}.</p>}
+          <label className="field inline">Miz ({unit})
+            <input type="number" inputMode="numeric" min={1} value={stake} onChange={e => setStake(Math.max(0, Math.floor(Number(e.target.value) || 0)))} />
+          </label>
+          {short}
+          {error && <ErrorBox message={error} />}
+          <button className="btn v3 big3" disabled={busy || stake < 1 || !targetOk || insufficient || !!myTableId} onClick={create}>
+            {busy ? 'Tann…' : demo ? 'Kreye tab demo a' : 'Kreye tab la'}
+          </button>
+        </section>
+      ) : (
+        <button className="btn v3 big3" disabled={!!myTableId} onClick={() => setCreating(true)}><V3Icon n="plus" s={20} w={2.4} />Kreye pwòp tab ou</button>
+      )}
+      <div className="chips3" role="group" aria-label="Filtre">
+        {([['all', 'Tout'], ['2', '2 jwè'], ['4', '4 jwè'], ['cheap', 'Miz ≤ 50']] as const).map(([k, l]) => (
+          <button key={k} aria-pressed={filter === k} onClick={() => setFilter(k)}>{l}</button>
+        ))}
       </div>
+      {!showForm && error && <ErrorBox message={error} />}
+      <section className="stack-10">
+        {loadError ? <ErrorBox message={loadError} /> : !list ? <Spinner /> : !shownM.length ? (
+          <Empty>Pa gen tab {demo ? 'demo ' : ''}k ap tann pou kounye a. Kreye youn!</Empty>
+        ) : shownM.map(t => (
+          <TableCard key={t.id} t={t} pro={pro.name} friendNames={friendNames} onJoin={() => join(t.id)}
+            disabled={!!myTableId || !canAfford(t)} blockedLabel={canAfford(t) ? undefined : 'Pa ase'} />
+        ))}
+      </section>
     </Page>
   );
 }

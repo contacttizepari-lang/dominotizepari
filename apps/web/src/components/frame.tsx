@@ -6,6 +6,7 @@ import { fmt } from '../lib/format';
 import { Avatar } from './ui';
 import { NAV_ICONS } from './nav-icons';
 import { avatarUrl } from '../lib/avatar';
+import { HtgValue } from '../lib/pro';
 
 const DESKTOP = '(min-width: 1100px)';
 
@@ -23,7 +24,7 @@ export function useIsDesktop() {
 
 const DAYS = ['Dimanch', 'Lendi', 'Madi', 'Mèkredi', 'Jedi', 'Vandredi', 'Samdi'];
 const MONTHS = ['janvye', 'fevriye', 'mas', 'avril', 'me', 'jen', 'jiyè', 'out', 'septanm', 'oktòb', 'novanm', 'desanm'];
-const today = () => { const d = new Date(); return `${DAYS[d.getDay()]} ${d.getDate()} ${MONTHS[d.getMonth()]}`; };
+export const today = () => { const d = new Date(); return `${DAYS[d.getDay()]} ${d.getDate()} ${MONTHS[d.getMonth()]}`; };
 
 const TITLES: [string, string, () => string][] = [
   ['/akey', 'Akèy', today],
@@ -34,6 +35,7 @@ const TITLES: [string, string, () => string][] = [
   ['/zanmi', 'Zanmi', () => 'Wè ki zanmi ki online epi envite yo jwe'],
   ['/achte', 'Achte token', () => 'MonCash oswa NatCash'],
   ['/retre', 'Retire kòb', () => 'Token yo tounen HTG sou MonCash oswa NatCash'],
+  ['/badj', 'Badj Jwè pwofesyonèl', () => 'Badj lò ke tout jwè wè bò non w'],
 ];
 
 const NAV: [string, string, ReactNode][] = [
@@ -82,19 +84,19 @@ export function AppFrame({ children }: { children: ReactNode }) {
         </Link>
       </aside>
       <div className="frame-main">
-        <header className="topbar">
+        {loc.pathname !== '/akey' && <header className="topbar">
           <div>
             <div className="topbar-title">{t?.[1] ?? 'Tize Pari'}</div>
             {t && <div className="sub">{t[2]()}</div>}
           </div>
           <div className="grow" />
           <div className="topbar-bal">
-            <div><small>Token reyèl</small><div>{profile ? fmt(profile.balance) : '…'}</div></div>
+            <div><small>Token reyèl</small><div>{profile ? fmt(profile.balance) : '…'}</div><HtgValue tokens={profile?.balance} /></div>
             <Link to="/jwe?demo=1" className="demo-bal" title="Token demo: pou pratike sou tab demo"><small>Token demo</small><div>{profile ? fmt(profile.demo_balance) : '…'}</div></Link>
             <Link className="btn pill primary" to="/achte">+ Achte</Link>
           </div>
           <Link to="/pwofil" aria-label="Pwofil mwen"><Avatar name={profile?.name ?? '?'} tone="green" src={avatarUrl(profile?.avatar_path)} /></Link>
-        </header>
+        </header>}
         <div className="frame-body">{children}</div>
       </div>
     </div>
