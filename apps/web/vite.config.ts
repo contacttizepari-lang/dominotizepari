@@ -9,8 +9,8 @@ export default defineConfig({
       registerType: 'autoUpdate',
       includeAssets: ['icons/*.png', 'favicon.svg'],
       manifest: {
-        name: 'Tize Pari',
-        short_name: 'Tize Pari',
+        name: 'Tize Domino',
+        short_name: 'Tize Domino',
         description: 'Domino Ayisyen an dirèk, 2 oswa 4 jwè.',
         lang: 'ht',
         start_url: '/akey',

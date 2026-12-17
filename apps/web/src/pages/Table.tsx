@@ -101,9 +101,9 @@ function Waiting({ t, reload }: { t: TableView; reload: () => Promise<void> }) {
   const [msg, setMsg] = useState('');
   const link = `${location.origin}/tab/${t.id}`;
   const share = async () => {
-    const text = `Vin jwe domino avè m sou Tize Pari (${goal(t.mode, t.target)}, miz ${t.stake} ${unitOf(t)})`;
+    const text = `Vin jwe domino avè m sou Tize Domino (${goal(t.mode, t.target)}, miz ${t.stake} ${unitOf(t)})`;
     try {
-      if (navigator.share) await navigator.share({ title: 'Tize Pari', text, url: link });
+      if (navigator.share) await navigator.share({ title: 'Tize Domino', text, url: link });
       else { await navigator.clipboard.writeText(link); setMsg('Lyen an kopye!'); }
     } catch { /* cancelled */ }
   };

@@ -149,7 +149,7 @@ export default function Admin() {
 const Logo = () => (
   <div className="adm-logo">
     <i><svg width="16" height="26" viewBox="0 0 22 44" aria-hidden><rect width="22" height="44" rx="4" fill="#042350" /><rect x="3" y="21" width="16" height="1.6" fill="#7ED956" /><circle cx="11" cy="11" r="3" fill="#7ED956" /><circle cx="6" cy="29" r="2.6" fill="#7ED956" /><circle cx="16" cy="37" r="2.6" fill="#7ED956" /></svg></i>
-    Tize <span>Pari</span><em>ADMIN</em>
+    Tize <span>Domino</span><em>ADMIN</em>
   </div>
 );
 const Gate = ({ children }: { children: ReactNode }) => <div className="adm adm-gate"><Logo />{children}</div>;
@@ -260,7 +260,7 @@ function Mfa({ onDone }: { onDone: () => void }) {
       const { data } = await supabase.auth.mfa.listFactors();
       const totp = data?.totp?.find(f => f.status === 'verified');
       if (totp) return setFactorId(totp.id);
-      const { data: en, error } = await supabase.auth.mfa.enroll({ factorType: 'totp', friendlyName: 'Tize Pari admin ' + Date.now() });
+      const { data: en, error } = await supabase.auth.mfa.enroll({ factorType: 'totp', friendlyName: 'Tize Domino admin ' + Date.now() });
       if (error || !en) return setError('Nou pa t ka aktive 2FA. Verifye MFA aktive nan Supabase Auth.');
       setFactorId(en.id); setQr(en.totp.qr_code);
     })();

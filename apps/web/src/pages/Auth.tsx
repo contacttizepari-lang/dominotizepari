@@ -70,7 +70,7 @@ export function Login() {
         {error && <ErrorBox message={error} />}
         <button className="btn primary big" disabled={busy}>{busy ? 'N ap konekte…' : 'Konekte'}</button>
       </form>
-      <p className="center small muted">Ou bliye modpas ou? Kontakte sèvis kliyan Tize Pari pou yo chanje l pou ou.</p>
+      <p className="center small muted">Ou bliye modpas ou? Kontakte sèvis kliyan Tize Domino pou yo chanje l pou ou.</p>
       <div className="center small">Ou poko gen kont? <Link to="/kont">Kreye yon kont</Link></div>
       </main>
     </div></div>

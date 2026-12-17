@@ -4,7 +4,7 @@ import { useFriends } from '../lib/friends';
 import { NAV_ICONS } from './nav-icons';
 
 export const Logo = ({ size = 22 }: { size?: number }) => (
-  <div className="logo" style={{ fontSize: size }}>Tize <span>Pari</span></div>
+  <div className="logo" style={{ fontSize: size }}>Tize <span>Domino</span></div>
 );
 
 const Chevron = () => (
@@ -77,7 +77,7 @@ export function BottomNav() {
   const badge = incoming + invites.length;
   return (
     <nav className="bottom-nav" aria-label="Meni">
-      <Link className="nav-logo" to="/akey" aria-label="Tize Pari"><Logo /></Link>
+      <Link className="nav-logo" to="/akey" aria-label="Tize Domino"><Logo /></Link>
       {items.map(([to, label]) => (
         <NavLink key={to} to={to} className={to === '/jwe' ? 'nav-play' : undefined} aria-label={to === '/zanmi' && badge > 0 ? `${label}, ${badge} nouvo` : undefined}>
           {to === '/jwe' ? (
@@ -134,7 +134,7 @@ export function InstallPrompt() {
   if (!evt) return null;
   return (
     <div className="install">
-      <span>Mete Tize Pari sou telefòn ou</span>
+      <span>Mete Tize Domino sou telefòn ou</span>
       <button className="btn small" onClick={() => { void evt.prompt(); setEvt(null); }}>Enstale app la</button>
       <button className="link-btn" aria-label="Fèmen" onClick={() => setEvt(null)}>✕</button>
     </div>

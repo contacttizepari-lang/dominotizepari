@@ -70,9 +70,9 @@ export function AppFrame({ children }: { children: ReactNode }) {
   return (
     <div className="app-frame">
       <aside className="side">
-        <Link to="/akey" className="side-logo" aria-label="Tize Pari">
+        <Link to="/akey" className="side-logo" aria-label="Tize Domino">
           <i aria-hidden><svg viewBox="0 0 24 24"><rect x="7" y="3" width="10" height="18" rx="2.5" fill="none" stroke="#042350" strokeWidth="2" /><path d="M7.5 12h9" stroke="#042350" strokeWidth="2" /><circle cx="12" cy="7.5" r="1.3" fill="#042350" /><circle cx="12" cy="16.5" r="1.3" fill="#042350" /></svg></i>
-          Tize <span>Pari</span>
+          Tize <span>Domino</span>
         </Link>
         <nav className="stack-4" aria-label="Meni">{NAV.map(([to, l, i]) => <NavItem key={to} to={to} label={l} icon={i} badge={to === '/zanmi' ? incoming + invites.length : 0} />)}</nav>
         <div className="side-sep" />
@@ -86,7 +86,7 @@ export function AppFrame({ children }: { children: ReactNode }) {
       <div className="frame-main">
         {loc.pathname !== '/akey' && <header className="topbar">
           <div>
-            <div className="topbar-title">{t?.[1] ?? 'Tize Pari'}</div>
+            <div className="topbar-title">{t?.[1] ?? 'Tize Domino'}</div>
             {t && <div className="sub">{t[2]()}</div>}
           </div>
           <div className="grow" />

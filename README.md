@@ -1,4 +1,4 @@
-# Tize Pari
+# Tize Domino
 
 Haitian domino PWA with token stakes: create an account, get tokens, play 2 or 4 players,
 the winner takes the pot. **Supabase is the only backend**: no Node server. See `PLAN.md`.
