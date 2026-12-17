@@ -140,6 +140,14 @@ Jwè a ale sou Pwofil (oswa Achte token) → "Vin Jwè pwofesyonèl" → paj `/b
 
 Valè HTG: anba token reyèl yo (Akèy, ba anlè sou laptop, Istwa) gen "≈ X HTG". Li sèvi ak "HTG pou 1 token" (token_htg_rate, valè retrè a); si sa a se 0, li sèvi ak "Pri 1 token" (buy_htg_per_token). Si toude se 0, anyen pa parèt.
 
+## 15. Verifikasyon imèl + efase kont tès (patch-13)
+
+1. Supabase > Authentication > Sign In / Providers > Email: mete **Confirm email** ON. Mete modèl `supabase/email/confirm-signup.html` nan Authentication > Emails > Confirm signup.
+2. Authentication > URL Configuration: Site URL = adrès Vercel ou a, epi ajoute `https://<adrès-vercel>/**` nan Redirect URLs.
+3. Apre "Kreye kont la", jwè a wè paj "Verifye imèl ou" (ak bouton pou voye imèl la ankò). Li konekte sèlman apre li klike lyen an.
+4. Kouri `supabase/patch-13-delete-user.sql` nan SQL Editor. Pou efase yon kont tès: `select public.delete_test_user('imel@egzanp.com');`
+   Li refize admin yo ak nenpòt kont ki gen istwa lajan reyèl (sispann kont sa yo pito).
+
 ## Security model
 
 - Players cannot write any table directly; RLS lets them read only their own profile, ledger,

@@ -903,7 +903,7 @@ button.pick-row:hover { border-color: var(--green); }
 .wallet-tile .wt-actions { padding: 0 18px 18px; }
 .wallet-tile .wt-actions .btn.v3.dark { background: var(--navy); }
 
-/* "Ann tize yon domino" */
+/* "Ann bwase yon ti domino" */
 .play-hero { position: relative; overflow: hidden; border-radius: 22px; padding: 20px; min-height: 150px; border: 1px solid var(--line);
   background: linear-gradient(105deg, rgba(6, 36, 84, .97) 42%, rgba(6, 36, 84, .2)), var(--photo) center / cover; }
 .play-hero h2 { margin: 10px 0 0; font: 800 30px/1.02 var(--head); letter-spacing: -.03em; max-width: 210px; }
@@ -1216,3 +1216,12 @@ button.pick-row:hover { border-color: var(--green); }
 .ring-stats b.green { color: var(--green); } .ring-stats b.gold { color: var(--gold); } .ring-stats b.red { color: var(--danger); }
 .ring-stats span { font: 500 12px var(--body); color: var(--muted3); }
 @media (max-width: 420px) { .ring3 { grid-template-columns: 1fr; justify-items: center; } .ring-stats { width: 100%; } }
+
+/* No visible scrollbar (pages still scroll with the mouse wheel, trackpad or finger) */
+html, body, * { scrollbar-width: none; -ms-overflow-style: none; }
+*::-webkit-scrollbar { display: none; width: 0; height: 0; }
+
+/* Signup: check your email screen */
+.verify3 { display: grid; gap: 12px; align-content: start; text-align: center; }
+.verify3 .btn { width: 100%; justify-content: center; }
+.verify3-icon { width: 64px; height: 64px; margin: 4px auto 0; border-radius: 18px; display: grid; place-items: center; font-size: 32px; background: rgba(22, 163, 74, .12); color: #16a34a; }

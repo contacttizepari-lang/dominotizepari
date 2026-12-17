@@ -63,12 +63,12 @@ export const WalletActions = () => (
   </div>
 );
 
-/** Big "Ann tize yon domino" card with the number of tables waiting. */
+/** Big "Ann bwase yon ti domino" card with the number of tables waiting. */
 export function PlayHero({ waiting, desktop = false }: { waiting: number | null; desktop?: boolean }) {
   return (
     <section className={'play-hero' + (desktop ? ' desk' : '')}>
       {waiting !== null && <span className="live-dot"><i />{waiting === 0 ? 'Pa gen tab k ap tann' : `${waiting} tab ap tann jwè`}</span>}
-      <h2>Ann tize yon domino</h2>
+      <h2>Ann bwase yon ti domino</h2>
       <p>{desktop ? '2 oswa 4 jwè · pa pati oswa pa pwen' : '2 oswa 4 jwè · 7 domino pou chak'}</p>
       <div className="row-gap wrap">
         <Link className="btn v3" to="/jwe">Jwe kounye a</Link>

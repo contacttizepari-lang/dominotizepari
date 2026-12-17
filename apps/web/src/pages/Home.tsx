@@ -6,12 +6,12 @@ import { useFriends } from '../lib/friends';
 import { useSession } from '../lib/session';
 import { useGame } from '../lib/game';
 import { useRanking, useWaitingTables } from '../lib/lobby';
-import { rpc } from '../lib/api';
 import { FriendsPanel } from '../components/friends-panel';
+import { fmt } from '../lib/format';
+import { rpc } from '../lib/api';
 import { avatarUrl } from '../lib/avatar';
 import { ProBadge, usePros } from '../lib/pro';
 import { FriendsStrip, PlayHero, StatsStrip, TableCard, V3Icon, WalletActions, WalletTile } from '../components/v3';
-import { fmt } from '../lib/format';
 
 export default function Home() {
   return useIsDesktop() ? <HomeDesktop /> : <HomeMobile />;

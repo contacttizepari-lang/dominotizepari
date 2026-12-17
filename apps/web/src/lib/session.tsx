@@ -9,7 +9,9 @@ interface Ctx {
   loading: boolean;
   refresh: () => Promise<void>;
   login: (email: string, password: string) => Promise<void>;
-  signup: (input: { name: string; email: string; password: string; adult: boolean }) => Promise<void>;
+  /** 'verify' = account created, the player must open the email link before logging in. */
+  signup: (input: { name: string; email: string; password: string; adult: boolean }) => Promise<'ok' | 'verify'>;
+  resendConfirm: (email: string) => Promise<void>;
   logout: () => Promise<void>;
 }
 
@@ -21,7 +23,7 @@ const AUTH_ERRORS: [RegExp, string][] = [
   [/password/i, 'Modpas la dwe gen omwen 6 karaktè.'],
   [/email.*invalid|invalid.*email/i, 'Imèl la pa bon.'],
   [/rate limit|too many/i, 'Twòp esè. Tann yon ti moman.'],
-  [/not confirmed/i, 'Imèl la poko konfime.'],
+  [/not confirmed/i, 'Imèl ou poko verifye. Louvri imèl Tize Domino voye ba ou a epi klike sou bouton an (gade nan Spam tou).'],
 ];
 const authError = (m: string) => AUTH_ERRORS.find(([r]) => r.test(m))?.[1] ?? 'Nou pa t ka konekte ou. Eseye ankò.';
 
@@ -71,12 +73,24 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       const free = await rpc<boolean>('name_available', { p_name: name.trim() });
       if (!free) throw new Error('Non sa a deja pran oswa li pa bon (3 a 16 lèt oswa chif).');
       const { data, error } = await supabase.auth.signUp({
-        email: email.trim(), password, options: { data: { name: name.trim(), adult: true } },
+        email: email.trim(), password,
+        options: { data: { name: name.trim(), adult: true }, emailRedirectTo: `${window.location.origin}/akey` },
       });
       if (error) throw new Error(authError(error.message));
-      if (!data.session) throw new Error('Kont lan kreye. Konekte kounye a.');
+      // With "Confirm email" ON, an email that already has an account comes back with no identities.
+      if (data.user && Array.isArray(data.user.identities) && data.user.identities.length === 0) {
+        throw new Error('Imèl sa a gen yon kont deja.');
+      }
+      if (!data.session) return 'verify';
       await rpc('record_login', { p_device: deviceId() ?? null }).catch(() => undefined);
       await refresh();
+      return 'ok';
+    },
+    resendConfirm: async (email) => {
+      const { error } = await supabase.auth.resend({
+        type: 'signup', email: email.trim(), options: { emailRedirectTo: `${window.location.origin}/akey` },
+      });
+      if (error) throw new Error(authError(error.message));
     },
     logout: async () => { await rpc('presence_off').catch(() => undefined); await supabase.auth.signOut(); setProfile(null); },
   }), [session, profile, loading, refresh]);
