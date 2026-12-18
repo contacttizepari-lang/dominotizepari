@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from 'react';
-import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom';
-import { ErrorBox, PhotoHeader } from '../components/ui';
+import { Link, Navigate, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
+import { ErrorBox, PhotoHeader, Spinner } from '../components/ui';
 import { useSession } from '../lib/session';
 
 function useAfterLogin() {
@@ -98,8 +98,99 @@ export function Login() {
         {error && <ErrorBox message={error} />}
         <button className="btn primary big" disabled={busy}>{busy ? 'N ap konekte…' : 'Konekte'}</button>
       </form>
-      <p className="center small muted">Ou bliye modpas ou? Kontakte sèvis kliyan Tize Domino pou yo chanje l pou ou.</p>
+      <div className="center small"><Link to={`/bliye-modpas${f.email.trim() ? `?email=${encodeURIComponent(f.email.trim())}` : ''}`}>Ou bliye modpas ou?</Link></div>
       <div className="center small">Ou poko gen kont? <Link to="/kont">Kreye yon kont</Link></div>
+      </main>
+    </div></div>
+  );
+}
+
+/** "Bliye modpas": the player types their email, Supabase sends the reset link. */
+export function ForgotPassword() {
+  const { sendReset } = useSession();
+  const [params] = useSearchParams();
+  const [email, setEmail] = useState(params.get('email') ?? '');
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [sentTo, setSentTo] = useState('');
+  const submit = async (e: FormEvent) => {
+    e.preventDefault();
+    setError('');
+    if (!/^\S+@\S+\.\S+$/.test(email.trim())) return setError('Imèl la pa bon.');
+    setBusy(true);
+    try { await sendReset(email); setSentTo(email.trim()); } catch (err) { setError((err as Error).message); } finally { setBusy(false); }
+  };
+  return (
+    <div className="photo-page"><div className="photo-card">
+      <PhotoHeader back="/konekte" />
+      <main className="sheet">
+      {sentTo ? (
+        <div className="verify3">
+          <div className="verify3-icon" aria-hidden="true">✉</div>
+          <h1 className="h1">Gade imèl ou</h1>
+          {/* Same answer whether or not the email has an account: nobody can use this page to find out who plays. */}
+          <p>Si gen yon kont Tize Domino ak <b>{sentTo}</b>, nou voye yon lyen pou w chwazi yon nouvo modpas.</p>
+          <p className="muted">Louvri imèl la epi klike sou <b>Chanje modpas mwen</b>. Lyen an mache yon sèl fwa. Si w pa wè l, gade nan Spam oswa Promosyon.</p>
+          <button className="btn ghost" onClick={() => setSentTo('')}>Voye l ankò</button>
+          <Link className="btn primary big" to="/konekte">Tounen nan Konekte</Link>
+        </div>
+      ) : (
+        <>
+          <h1 className="h1">Bliye modpas</h1>
+          <p className="muted">Mete imèl kont ou a. N ap voye yon lyen pou w chwazi yon nouvo modpas.</p>
+          <form className="form" onSubmit={submit} noValidate>
+            <label>Imèl<input required type="email" inputMode="email" autoComplete="email" placeholder="non@egzanp.com" value={email} onChange={e => setEmail(e.target.value)} /></label>
+            {error && <ErrorBox message={error} />}
+            <button className="btn primary big" disabled={busy}>{busy ? 'N ap voye l…' : 'Voye lyen an'}</button>
+          </form>
+          <div className="center small"><Link to="/konekte">Tounen nan Konekte</Link></div>
+        </>
+      )}
+      </main>
+    </div></div>
+  );
+}
+
+/** Opened from the reset email: the link signs the player in, then they choose a new password. */
+export function NewPassword() {
+  const { session, loading, updatePassword } = useSession();
+  const nav = useNavigate();
+  const [pw, setPw] = useState('');
+  const [pw2, setPw2] = useState('');
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+  // An expired or already used link comes back with #error=... in the address.
+  const linkError = /error_code=|error=/.test(window.location.hash + window.location.search);
+  const submit = async (e: FormEvent) => {
+    e.preventDefault();
+    setError('');
+    if (pw.length < 6) return setError('Modpas la dwe gen omwen 6 karaktè.');
+    if (pw !== pw2) return setError('De modpas yo pa menm.');
+    setBusy(true);
+    try { await updatePassword(pw); nav('/akey', { replace: true }); } catch (err) { setError((err as Error).message); } finally { setBusy(false); }
+  };
+  return (
+    <div className="photo-page"><div className="photo-card">
+      <PhotoHeader back="/" />
+      <main className="sheet">
+      {loading ? <Spinner /> : !session ? (
+        <>
+          <h1 className="h1">Lyen an pa mache</h1>
+          <p className="muted">{linkError ? 'Lyen sa a ekspire oswa li deja sèvi.' : 'Ouvri lyen ki nan imèl la ankò.'} Mande yon nouvo lyen pou chanje modpas ou.</p>
+          <Link className="btn primary big" to="/bliye-modpas">Mande yon nouvo lyen</Link>
+        </>
+      ) : (
+        <>
+          <h1 className="h1">Nouvo modpas</h1>
+          <p className="muted">Chwazi yon nouvo modpas pou kont ou. Token ou yo ak istwa ou pa chanje.</p>
+          <form className="form" onSubmit={submit} noValidate>
+            <label>Nouvo modpas<input required type="password" minLength={6} autoComplete="new-password" placeholder="Omwen 6 karaktè" value={pw} onChange={e => setPw(e.target.value)} /></label>
+            <label>Konfime modpas la<input required type="password" minLength={6} autoComplete="new-password" value={pw2} onChange={e => setPw2(e.target.value)} /></label>
+            {error && <ErrorBox message={error} />}
+            <button className="btn primary big" disabled={busy}>{busy ? 'N ap chanje l…' : 'Chanje modpas la'}</button>
+          </form>
+        </>
+      )}
       </main>
     </div></div>
   );

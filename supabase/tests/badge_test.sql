@@ -84,7 +84,7 @@ begin
   if (select pro_since from public.profiles where id = b) is null then raise exception 'FAIL admin badge'; end if;
   perform pg_temp.expect(format('select public.admin_set_pro(%L, false, %L)', b, 'x'), 'reason_required');
   perform public.admin_set_pro(b, false, 'Peman ranbouse');
-  if (select pro_since from public.profiles where id = b) is not null then raise exception 'FAIL remove'; end if;
+  if (select pro_until from public.profiles where id = b) is not null then raise exception 'FAIL remove'; end if;   -- patch-14: pro_since stays (first time Pro)
   perform public.admin_set_pro(b, true, 'Kado pou tounwa');
   if (select pro_since from public.profiles where id = b) is null then raise exception 'FAIL give'; end if;
   if (select count(*) from public.admin_audit where action in ('badge_give','badge_remove')) < 2 then raise exception 'FAIL audit'; end if;

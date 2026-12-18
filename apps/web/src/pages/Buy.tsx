@@ -5,7 +5,7 @@ import { supabase } from '../lib/supabase';
 import { callFn, rpc } from '../lib/api';
 import { fmt } from '../lib/format';
 import { useSession } from '../lib/session';
-import { ProBadge } from '../lib/pro';
+import { ProBadge, isPro } from '../lib/pro';
 import { PackDomino, V3Icon } from '../components/v3';
 
 interface Pack { id: number; tokens: number; price_htg: number | null }
@@ -211,11 +211,11 @@ export default function Buy() {
           })()}
         </>
       )}
-      {!pending && shop?.bazik_payments && Number(shop.badge_pro_price_htg ?? 0) > 0 && !profile?.pro_since && (
+      {!pending && shop?.bazik_payments && Number(shop.badge_pro_price_htg ?? 0) > 0 && !isPro(profile) && (
         <Link className="pro-offer" to="/badj">
           <ProBadge big />
-          <b>{fmt(Number(shop.badge_pro_price_htg))} HTG →</b>
-          <span>Vin Jwè pwofesyonèl: badj lò bò non w ke tout jwè wè.</span>
+          <b>{fmt(Number(shop.badge_pro_price_htg))} HTG / mwa →</b>
+          <span>Vin Jwè pwofesyonèl: badj lò bò non w ak pati demo ilimite.</span>
         </Link>
       )}
       {recent.length > 0 && (

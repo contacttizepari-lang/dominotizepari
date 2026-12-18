@@ -5,7 +5,7 @@ import { InstallPrompt, OfflineBanner, Page, Spinner } from './components/ui';
 import { AppFrame } from './components/frame';
 import { InviteToasts } from './components/invites';
 import Landing from './pages/Landing';
-import { Login, Signup } from './pages/Auth';
+import { ForgotPassword, Login, NewPassword, Signup } from './pages/Auth';
 import Home from './pages/Home';
 
 // Smaller first load on 3G: secondary screens load on demand.
@@ -41,6 +41,8 @@ export default function App() {
           <Route path="/" element={<Landing />} />
           <Route path="/kont" element={<Signup />} />
           <Route path="/konekte" element={<Login />} />
+          <Route path="/bliye-modpas" element={<ForgotPassword />} />
+          <Route path="/nouvo-modpas" element={<NewPassword />} />
           <Route path="/reg" element={<Rules />} />
           <Route path="/akey" element={f(<Home />)} />
           <Route path="/achte" element={f(<Buy />)} />

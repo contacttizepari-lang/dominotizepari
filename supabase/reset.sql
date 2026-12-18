@@ -32,3 +32,6 @@ do $$ declare r record; begin
     execute 'drop function if exists ' || r.sig || ' cascade';
   end loop;
 end $$;
+
+-- Bot accounts (patch-14): removed with the rest, schema.sql creates them again.
+delete from auth.users where email like '%@bots.tize.invalid';

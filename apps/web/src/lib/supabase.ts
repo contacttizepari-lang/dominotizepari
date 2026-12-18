@@ -26,6 +26,8 @@ export interface Profile {
   show_online?: boolean;
   /** Set when the player bought (or was given) the "Jwè pwofesyonèl" badge. */
   pro_since?: string | null;
+  /** End of the paid Pro month (patch-14). The badge is active while this date is in the future. */
+  pro_until?: string | null;
   created_at?: string;
   self_excluded_until: string | null;
 }

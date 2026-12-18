@@ -10,7 +10,7 @@ import { FriendsPanel } from '../components/friends-panel';
 import { fmt } from '../lib/format';
 import { rpc } from '../lib/api';
 import { avatarUrl } from '../lib/avatar';
-import { ProBadge, usePros } from '../lib/pro';
+import { ProBadge, isPro, usePros } from '../lib/pro';
 import { FriendsStrip, PlayHero, StatsStrip, TableCard, V3Icon, WalletActions, WalletTile } from '../components/v3';
 
 export default function Home() {
@@ -25,10 +25,10 @@ function HomeMobile() {
   return (
     <Page nav size="wide" className="v3-home">
       <div className="home-head3">
-        <Link to="/pwofil" aria-label="Pwofil mwen" className={'av-ring' + (profile?.pro_since ? ' pro' : '')}>
+        <Link to="/pwofil" aria-label="Pwofil mwen" className={'av-ring' + (isPro(profile) ? ' pro' : '')}>
           <Avatar name={name || '…'} tone="gold" src={avatarUrl(profile?.avatar_path)} />
         </Link>
-        <div className="grow"><div className="hello">Bonjou,</div><div className="name">{name || '…'} {profile?.pro_since && <ProBadge />}</div></div>
+        <div className="grow"><div className="hello">Bonjou,</div><div className="name">{name || '…'} {isPro(profile) && <ProBadge />}</div></div>
         <Link className="round-btn" to="/pwofil" aria-label="Estatistik mwen"><V3Icon n="chart" s={18} /></Link>
       </div>
       {myTableId && (
@@ -85,8 +85,8 @@ function HomeDesktop() {
             <h1>Bonjou, {p?.name ?? ''}</h1>
             <p>{today()}{list ? ` · ${list.length} tab ap tann jwè kounye a` : ''}</p>
           </div>
-          {p?.pro_since && <Link className="pro-pill" to="/badj"><ProBadge />Jwè pwofesyonèl</Link>}
-          <Link to="/pwofil" aria-label="Pwofil mwen" className={'av-ring big' + (p?.pro_since ? ' pro' : '')}><Avatar name={p?.name ?? '?'} tone="gold" src={avatarUrl(p?.avatar_path)} /></Link>
+          {isPro(p) && <Link className="pro-pill" to="/badj"><ProBadge />Jwè pwofesyonèl</Link>}
+          <Link to="/pwofil" aria-label="Pwofil mwen" className={'av-ring big' + (isPro(p) ? ' pro' : '')}><Avatar name={p?.name ?? '?'} tone="gold" src={avatarUrl(p?.avatar_path)} /></Link>
         </header>
         {myTableId && <Link className="banner" to={`/tab/${myTableId}`}>Ou gen yon match k ap jwe. Tounen sou tab la →</Link>}
         <div className="d3-top">

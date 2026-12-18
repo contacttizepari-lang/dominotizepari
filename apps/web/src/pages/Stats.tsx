@@ -6,7 +6,7 @@ import { ErrorBox, Page, Spinner, TitleBar } from '../components/ui';
 import { useSession } from '../lib/session';
 import { rpc } from '../lib/api';
 import { fmt, signed } from '../lib/format';
-import { ProBadge, useShop } from '../lib/pro';
+import { ProBadge, isPro, proEndText, useShop } from '../lib/pro';
 
 export default function Stats() {
   const { profile, logout, refresh } = useSession();
@@ -125,7 +125,7 @@ function ProfileCard() {
         </button>
         <input ref={file} type="file" accept="image/jpeg,image/png,image/webp" hidden onChange={pick} />
         <div className="grow">
-          <div className="profile-name">{p.name} {p.pro_since && <ProBadge />}</div>
+          <div className="profile-name">{p.name} {isPro(p) && <ProBadge />}</div>
           <div className="sub">{[p.city, p.created_at && `Manm depi ${since(p.created_at)}`].filter(Boolean).join(' · ')}</div>
           {p.bio && <p className="profile-bio">{p.bio}</p>}
         </div>
@@ -176,13 +176,13 @@ function ProOffer() {
   const shop = useShop();
   const price = Number(shop?.badge_pro_price_htg ?? 0);
   if (!profile) return null;
-  if (profile.pro_since) return <Link className="pro-offer owned" to="/badj"><ProBadge big /><span className="sub">Tout jwè wè badj ou a</span></Link>;
+  if (isPro(profile)) return <Link className="pro-offer owned" to="/badj"><ProBadge big /><span className="sub">Aktif jiska {proEndText(profile)} · pati demo ilimite</span></Link>;
   if (!(price > 0) || !shop?.bazik_payments) return null;
   return (
     <Link className="pro-offer" to="/badj">
       <ProBadge big />
-      <b>{fmt(price)} HTG →</b>
-      <span>Vin Jwè pwofesyonèl: badj lò bò non w ke tout jwè wè.</span>
+      <b>{fmt(price)} HTG / mwa →</b>
+      <span>Vin Jwè pwofesyonèl chak mwa: badj lò bò non w ak pati demo ilimite.</span>
     </Link>
   );
 }

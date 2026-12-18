@@ -6,6 +6,14 @@ import { fmt } from './format';
 import { useSession } from './session';
 import type { ShopInfo } from '../pages/Buy';
 
+/** The badge is paid every month: active while pro_until is in the future. */
+export function isPro(p?: { pro_until?: string | null } | null) {
+  return !!p?.pro_until && Date.parse(p.pro_until) > Date.now();
+}
+export function proEndText(p?: { pro_until?: string | null } | null) {
+  return p?.pro_until ? new Date(p.pro_until).toLocaleDateString('fr-HT', { day: 'numeric', month: 'long', year: 'numeric' }) : '';
+}
+
 /* ---------- shop settings (HTG value, badge price), shared and cached ---------- */
 let shopCache: { at: number; data: ShopInfo | null } | null = null;
 let shopLoad: Promise<ShopInfo | null> | null = null;
@@ -96,13 +104,13 @@ export function usePros(ids: (string | null | undefined)[] = [], names: (string 
     return () => { subs.delete(setV); clearInterval(t); };
   }, [idKey, nameKey, v]);
   return useMemo(() => {
-    const me = profile?.pro_since ? profile : null;
+    const me = isPro(profile) ? profile : null;
     return {
       id: (id?: string | null) => !!id && ((me?.id === id) || !!byId.get(id)?.pro),
       name: (n?: string | null) => !!n && ((me?.name.toLowerCase() === n.toLowerCase()) || !!byName.get(n.toLowerCase())?.pro),
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [profile?.pro_since, profile?.name, profile?.id, v]);
+  }, [profile?.pro_until, profile?.name, profile?.id, v]);
 }
 
 /** Small gold "PRO" badge shown next to a player's name. */

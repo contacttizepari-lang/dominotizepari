@@ -641,9 +641,9 @@ function Users({ initial, onSend }: { initial: string; onSend: (u: UserRow) => v
   };
   const pro = usePros((data ?? []).map(u => u.id));
   const setPro = async (u: UserRow, on: boolean) => {
-    const reason = prompt(on ? `Bay ${u.name} badj Jwè pwofesyonèl la gratis. Rezon (omwen 5 karaktè):` : `Retire badj Jwè pwofesyonèl ${u.name}. Rezon (omwen 5 karaktè):`);
+    const reason = prompt(on ? `Bay ${u.name} 1 mwa badj Jwè pwofesyonèl gratis. Rezon (omwen 5 karaktè):` : `Retire badj Jwè pwofesyonèl ${u.name}. Rezon (omwen 5 karaktè):`);
     if (!reason) return;
-    try { await rpc('admin_set_pro', { p_user: u.id, p_on: on, p_reason: reason }); alert(on ? 'Badj la bay.' : 'Badj la retire.'); }
+    try { await rpc('admin_set_pro', { p_user: u.id, p_on: on, p_reason: reason }); alert(on ? 'Badj la bay pou 1 mwa.' : 'Badj la retire.'); }
     catch (e) { alert((e as Error).message); }
     forgetPros(); void load();
   };
@@ -802,7 +802,11 @@ const SETTINGS: [string, [string, SettingMeta][]][] = [
     ['buy_htg_per_token', { label: 'Pri 1 token (lòt kantite)', kind: 'num', unit: 'HTG', min: 0, max: 1000, note: 'Pou jwè a ka mete kantite token li vle. 0 = pakè sèlman.' }],
     ['buy_min_tokens', { label: 'Minimòm token pou yon acha', kind: 'int', unit: 'token', min: 1, max: 10_000_000 }],
     ['buy_max_tokens', { label: 'Maksimòm token pou yon acha', kind: 'int', unit: 'token', min: 1, max: 10_000_000 }],
-    ['badge_pro_price_htg', { label: 'Pri badj Jwè pwofesyonèl', kind: 'int', unit: 'HTG', min: 0, max: 75_000, note: 'Peye ak MonCash otomatik (Bazik). 0 = badj la pa an vant.' }],
+    ['badge_pro_price_htg', { label: 'Pri badj Jwè pwofesyonèl', kind: 'int', unit: 'HTG', min: 0, max: 75_000, note: 'Pri pou 1 mwa. Peye ak MonCash otomatik (Bazik). 0 = badj la pa an vant.' }],
+    ['badge_pro_days', { label: 'Konbyen jou yon peman badj bay', kind: 'int', unit: 'jou', min: 1, max: 366 }],
+    ['demo_daily_games', { label: 'Pati demo ak moun pa jou (san badj)', kind: 'int', unit: 'pati', min: 0, max: 1000, note: '0 = pa gen limit. Jwè pwofesyonèl yo pa gen limit.' }],
+    ['bot_daily_games', { label: 'Pati ak bot pa jou (san badj)', kind: 'int', unit: 'pati', min: 0, max: 1000, note: '0 = pa gen limit. Jwè pwofesyonèl yo pa gen limit.' }],
+    ['bot_seconds', { label: 'Tan bot la reflechi', kind: 'int', unit: 'segonn', min: 0, max: 10 }],
     ['moncash_number', { label: 'Nimewo machann MonCash', kind: 'text', note: 'Pou peman manyèl.' }],
     ['natcash_number', { label: 'Nimewo machann NatCash', kind: 'text', note: 'Pou peman manyèl.' }],
   ]],

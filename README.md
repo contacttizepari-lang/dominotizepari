@@ -66,6 +66,7 @@ psql tize_test -f supabase/tests/profile_test.sql    # profile: photo path, name
 psql tize_test -f supabase/tests/admin_send_test.sql # admin sends real or demo tokens
 psql tize_test -f supabase/tests/online_test.sql     # everyone online, invite anyone, table emoji
 psql tize_test -f supabase/tests/badge_test.sql      # Pro badge bought with Bazik, exactly once
+psql tize_test -f supabase/tests/limits_bots_test.sql # daily demo limits, monthly badge, bots
 ```
 
 ## 4. Deploy
@@ -147,6 +148,15 @@ Valè HTG: anba token reyèl yo (Akèy, ba anlè sou laptop, Istwa) gen "≈ X H
 3. Apre "Kreye kont la", jwè a wè paj "Verifye imèl ou" (ak bouton pou voye imèl la ankò). Li konekte sèlman apre li klike lyen an.
 4. Kouri `supabase/patch-13-delete-user.sql` nan SQL Editor. Pou efase yon kont tès: `select public.delete_test_user('imel@egzanp.com');`
    Li refize admin yo ak nenpòt kont ki gen istwa lajan reyèl (sispann kont sa yo pito).
+
+## 16. Limit demo, badj chak mwa, jwe kont bot (patch-14)
+
+1. Kouri `supabase/patch-14-limits-bots.sql` nan SQL Editor (apre patch-13). Li kreye 3 bot (Bot Jak, Bot Mari, Bot Tidjo).
+2. San badj: 5 pati demo ak moun + 5 pati kont bot pa jou (jou Ayiti, li rekòmanse a minwi). Yon pati konte lè l kòmanse; yon tab ou kite anvan l kòmanse pa konte. Tab ak token reyèl pa gen limit sa a.
+3. Badj Jwè pwofesyonèl = chak mwa: yon peman bay 30 jou. Ou ka renouvle 7 jou anvan li fini; nouvo jou yo ajoute apre dat la. Moun ki te deja gen badj la jwenn 30 jou apati jou patch la kouri.
+4. Jwè pwofesyonèl yo jwe san limit. Admin > Jwè > "Bay badj" = 1 mwa gratis.
+5. Admin > Paramèt: `demo_daily_games`, `bot_daily_games` (0 = san limit), `badge_pro_days`, `bot_seconds`.
+6. Lobby > Demo > "Jwe kont bot": match la kòmanse touswit, ak token demo sèlman. Bot yo pa parèt nan rechèch, zanmi, online ni Top 10.
 
 ## Security model
 

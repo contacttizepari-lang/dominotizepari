@@ -13,6 +13,7 @@ import { useSession } from '../lib/session';
 import { fmt, goal } from '../lib/format';
 import { DemoRefill } from '../components/wallet';
 import type { LobbyTable } from '../lib/types';
+import { left, usePlayLimits } from '../lib/limits';
 
 export default function Lobby() {
   const { myTableId, refreshMyTable } = useGame();
@@ -35,7 +36,15 @@ export default function Lobby() {
   // Phone: the create form opens from "Kreye pwòp tab ou" (or /jwe?kreye=1).
   const [creating, setCreating] = useState(params.get('kreye') === '1');
   // Which wallet pays the stake: real tokens or demo (practice) tokens. /jwe?demo=1 opens on demo.
-  const [demo, setDemo] = useState(params.get('demo') === '1');
+  const [demo, setDemo] = useState(params.get('demo') === '1' || params.get('bot') === '1');
+  // Demo only: play against people, or against bots (/jwe?bot=1 opens on bots).
+  const [bot, setBot] = useState(params.get('bot') === '1');
+  const vsBot = demo && bot;
+  // Demo matches left today (no limit for Pro players). The database checks it again.
+  const limits = usePlayLimits();
+  const leftDemo = limits ? left(limits.demo_used, limits.demo_limit) : null;
+  const leftBot = limits ? left(limits.bot_used, limits.bot_limit) : null;
+  const capped = demo && (vsBot ? leftBot === 0 : leftDemo === 0);
   // /jwe?envite=<id>&non=<name>: from the Friends page, invite that friend once the table exists.
   const inviteId = params.get('envite');
   const inviteName = params.get('non') ?? '';
@@ -85,13 +94,30 @@ export default function Lobby() {
       {demo && <p className="wallet-note">Tab demo: ou jwe ak token demo pou pratike. Pa gen komisyon, epi match yo pa konte nan estatistik ak Top 10.</p>}
     </>
   );
+  const quota = demo && limits ? (
+    limits.pro ? <p className="ok-box">Jwè pwofesyonèl: pati demo ak pati kont bot san limit.</p>
+    : (leftDemo !== null || leftBot !== null) ? (
+      <div className={'wallet-note' + (capped ? ' red' : '')}>
+        Jodi a: {leftDemo === null ? 'pati demo san limit' : `${limits.demo_used}/${limits.demo_limit} pati demo`} · {leftBot === null ? 'bot san limit' : `${limits.bot_used}/${limits.bot_limit} pati kont bot`}.
+        {capped && <> Ou rive nan limit la. <Link to="/badj">Pran badj Jwè pwofesyonèl la</Link> pou jwe san limit, oswa tounen demen.</>}
+      </div>
+    ) : null
+  ) : null;
+  const opponentPick = (cls: string) => (
+    <div className={cls} role="group" aria-label="Jwe kont kiyès">
+      <button className="choice" aria-pressed={!bot} onClick={() => setBot(false)}>Ak moun</button>
+      <button className="choice" aria-pressed={bot} onClick={() => setBot(true)}>Ak bot 🤖</button>
+    </div>
+  );
   // Joining needs enough tokens of the table's kind; the database checks it again.
   const canAfford = (t: LobbyTable) => !profile || (t.is_demo ? profile.demo_balance : profile.balance) >= t.stake;
   const create = async () => {
     setError(''); setBusy(true);
     try {
-      const id = await rpc<string>('table_create', { p_size: size, p_mode: mode, p_target: target, p_stake: stake, p_demo: demo });
-      if (inviteId) await rpc('table_invite', { p_table: id, p_friend: inviteId }).catch(() => undefined);
+      const id = vsBot
+        ? await rpc<string>('table_create_bot', { p_size: size, p_mode: mode, p_target: target, p_stake: stake })
+        : await rpc<string>('table_create', { p_size: size, p_mode: mode, p_target: target, p_stake: stake, p_demo: demo });
+      if (inviteId && !vsBot) await rpc('table_invite', { p_table: id, p_friend: inviteId }).catch(() => undefined);
       await refreshMyTable();
       nav(`/tab/${id}`);
     } catch (e) { setError((e as Error).message); } finally { setBusy(false); }
@@ -116,6 +142,8 @@ export default function Lobby() {
           {inviteId && !myTableId && <p className="ok-box">Kreye tab la, n ap envite <b>{inviteName}</b> otomatikman.</p>}
           <div className="cap">Ak ki token</div>
           {walletPick('seg square')}
+          {demo && !inviteId && <><div className="cap">Jwe kont kiyès</div>{opponentPick('seg square')}</>}
+          {quota}
           <div className="cap">Kantite jwè</div>
           <div className="seg square" role="group" aria-label="Kantite jwè">
             {([2, 4] as const).map(n => <button key={n} className="choice" aria-pressed={size === n} onClick={() => setSize(n)}>{n} jwè</button>)}
@@ -144,10 +172,10 @@ export default function Lobby() {
           </div>
           {short}
           {error && <ErrorBox message={error} />}
-          <button className="btn primary big" disabled={busy || stake < 1 || !targetOk || insufficient || !!myTableId} onClick={create}>
-            {busy ? 'Tann…' : <>{demo ? 'Kreye tab demo a' : 'Kreye tab la'} <Icon name="arrow" size={20} /></>}
+          <button className="btn primary big" disabled={busy || stake < 1 || !targetOk || insufficient || !!myTableId || capped} onClick={create}>
+            {busy ? 'Tann…' : <>{vsBot ? 'Jwe kont bot yo' : demo ? 'Kreye tab demo a' : 'Kreye tab la'} <Icon name="arrow" size={20} /></>}
           </button>
-          <p className="sub center">Si pèsonn pa antre, ou ka kite tab la epi jwenn miz ou tounen.</p>
+          <p className="sub center">{vsBot ? 'Match la kòmanse touswit. Bot yo jwe ak token demo tou.' : 'Si pèsonn pa antre, ou ka kite tab la epi jwenn miz ou tounen.'}</p>
         </section>
         <section className="open-tables">
           <div className="panel-head">
@@ -189,10 +217,12 @@ export default function Lobby() {
         <button className="demo" aria-pressed={demo} onClick={() => setDemo(true)}>Demo</button>
       </div>
       {demo && <p className="wallet-note">Tab demo: ou jwe ak token demo pou pratike. Pa gen komisyon, epi match yo pa konte nan estatistik ak Top 10.</p>}
+      {quota}
       {showForm ? (
         <section className="card3 stack-12 lobby-create">
           <div className="row-between"><h2 className="h2">Kreye pwòp tab ou</h2>{!inviteId && <button className="link-btn" onClick={() => setCreating(false)}>Fèmen</button>}</div>
           {inviteId && !myTableId && <p className="ok-box">Kreye tab la, n ap envite <b>{inviteName}</b> otomatikman.</p>}
+          {demo && !inviteId && opponentPick('seg')}
           <div className="seg" role="group" aria-label="Kantite jwè">
             {([2, 4] as const).map(n => <button key={n} className="choice" aria-pressed={size === n} onClick={() => setSize(n)}>{n} jwè</button>)}
           </div>
@@ -213,12 +243,15 @@ export default function Lobby() {
           </label>
           {short}
           {error && <ErrorBox message={error} />}
-          <button className="btn v3 big3" disabled={busy || stake < 1 || !targetOk || insufficient || !!myTableId} onClick={create}>
-            {busy ? 'Tann…' : demo ? 'Kreye tab demo a' : 'Kreye tab la'}
+          <button className="btn v3 big3" disabled={busy || stake < 1 || !targetOk || insufficient || !!myTableId || capped} onClick={create}>
+            {busy ? 'Tann…' : vsBot ? 'Jwe kont bot yo' : demo ? 'Kreye tab demo a' : 'Kreye tab la'}
           </button>
         </section>
       ) : (
-        <button className="btn v3 big3" disabled={!!myTableId} onClick={() => setCreating(true)}><V3Icon n="plus" s={20} w={2.4} />Kreye pwòp tab ou</button>
+        <>
+          <button className="btn v3 big3" disabled={!!myTableId} onClick={() => { setBot(false); setCreating(true); }}><V3Icon n="plus" s={20} w={2.4} />Kreye pwòp tab ou</button>
+          {demo && <button className="btn navy-outline" disabled={!!myTableId} onClick={() => { setBot(true); setCreating(true); }}>🤖 Jwe kont bot</button>}
+        </>
       )}
       <div className="chips3" role="group" aria-label="Filtre">
         {([['all', 'Tout'], ['2', '2 jwè'], ['4', '4 jwè'], ['cheap', 'Miz ≤ 50']] as const).map(([k, l]) => (

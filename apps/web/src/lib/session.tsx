@@ -12,6 +12,10 @@ interface Ctx {
   /** 'verify' = account created, the player must open the email link before logging in. */
   signup: (input: { name: string; email: string; password: string; adult: boolean }) => Promise<'ok' | 'verify'>;
   resendConfirm: (email: string) => Promise<void>;
+  /** "Bliye modpas": Supabase emails a link (Reset Password template) that opens /nouvo-modpas. */
+  sendReset: (email: string) => Promise<void>;
+  /** Sets a new password for the signed-in player (after opening the reset link). */
+  updatePassword: (password: string) => Promise<void>;
   logout: () => Promise<void>;
 }
 
@@ -20,6 +24,7 @@ const SessionCtx = createContext<Ctx | null>(null);
 const AUTH_ERRORS: [RegExp, string][] = [
   [/invalid login credentials/i, 'Imèl oswa modpas la pa bon.'],
   [/already registered|already been registered/i, 'Imèl sa a gen yon kont deja.'],
+  [/should be different|same.?password/i, 'Chwazi yon modpas ki diferan de ansyen an.'],
   [/password/i, 'Modpas la dwe gen omwen 6 karaktè.'],
   [/email.*invalid|invalid.*email/i, 'Imèl la pa bon.'],
   [/rate limit|too many/i, 'Twòp esè. Tann yon ti moman.'],
@@ -91,6 +96,16 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         type: 'signup', email: email.trim(), options: { emailRedirectTo: `${window.location.origin}/akey` },
       });
       if (error) throw new Error(authError(error.message));
+    },
+    sendReset: async (email) => {
+      const { error } = await supabase.auth.resetPasswordForEmail(email.trim(), { redirectTo: `${window.location.origin}/nouvo-modpas` });
+      if (error) throw new Error(authError(error.message));
+    },
+    updatePassword: async (password) => {
+      const { error } = await supabase.auth.updateUser({ password });
+      if (error) throw new Error(authError(error.message));
+      await rpc('record_login', { p_device: deviceId() ?? null }).catch(() => undefined);
+      await refresh();
     },
     logout: async () => { await rpc('presence_off').catch(() => undefined); await supabase.auth.signOut(); setProfile(null); },
   }), [session, profile, loading, refresh]);

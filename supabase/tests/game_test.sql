@@ -7,7 +7,7 @@ insert into auth.users(id, email, raw_user_meta_data) values
  ('00000000-0000-0000-0000-00000000000c', 'c@x.ht', '{"name":"Cel","adult":true}'),
  ('00000000-0000-0000-0000-00000000000d', 'd@x.ht', '{"name":"Dan","adult":true}');
 -- Real tokens for the test players (demo tokens are a separate wallet since patch-06).
-select public._ledger_move(id, 1000 - balance, 'adjust', 'test', null, null, 'test funding', null) from public.profiles where balance < 1000;
+select public._ledger_move(id, 1000 - balance, 'adjust', 'test', null, null, 'test funding', null) from public.profiles where balance < 1000 and not is_bot;
 do $$ begin
   insert into auth.users(email, raw_user_meta_data) values ('k@x.ht', '{"name":"Kid","adult":false}');
   raise exception 'FAIL minor accepted';
@@ -253,7 +253,7 @@ reset role;
 update public.settings set value = 'true' where key = 'demo_mode';
 insert into auth.users(id, email, raw_user_meta_data) values ('00000000-0000-0000-0000-0000000000e1', 'e1@x.ht', '{"name":"Eva","adult":true}');
 -- Real tokens for the test players (demo tokens are a separate wallet since patch-06).
-select public._ledger_move(id, 1000 - balance, 'adjust', 'test', null, null, 'test funding', null) from public.profiles where balance < 1000;
+select public._ledger_move(id, 1000 - balance, 'adjust', 'test', null, null, 'test funding', null) from public.profiles where balance < 1000 and not is_bot;
 
 do $$ declare tid uuid; v int; begin
   perform set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-0000000000e1', false);
