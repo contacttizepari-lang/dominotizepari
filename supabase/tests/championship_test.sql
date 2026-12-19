@@ -113,6 +113,14 @@ begin
   if (select count(*) from public.game_hands where table_id = m.table_id) <> 0 then raise exception 'FAIL spectator sees a hand'; end if;
   if (select count(*) from public.championships where id = c) <> 1 then raise exception 'FAIL championships RLS'; end if;
   reset role;
+  -- patch-19: players read championships only; entries and matches only through the champ_* functions
+  if has_table_privilege('authenticated', 'public.championship_entries', 'select')
+     or has_table_privilege('authenticated', 'public.championship_matches', 'select')
+     or has_table_privilege('authenticated', 'public.championship_matches', 'truncate')
+     or has_table_privilege('authenticated', 'public.championships', 'truncate')
+     or has_table_privilege('anon', 'public.championships', 'select') then
+    raise exception 'FAIL championship table grants';
+  end if;
   perform pg_temp.finish(m.table_id);
   select * into m from public.championship_matches where id = m.id;
   if m.status <> 'done' or m.winner_id is null or m.forfeit is not null then raise exception 'FAIL slot 0 result'; end if;

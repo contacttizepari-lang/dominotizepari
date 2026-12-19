@@ -193,6 +193,12 @@ Valè HTG: anba token reyèl yo (Akèy, ba anlè sou laptop, Istwa) gen "≈ X H
 3. Badj la parèt bò non jwè a toupatou badj PRO a parèt (tab, Top 10, zanmi, admin), epi nan pwofil li ("Chanpyon jiska…").
 4. Chanpyona ki te deja fini anvan patch la: ganyan an jwenn badj la pou 30 jou apre dat final la.
 
+## 21. Sekirite: dwa tab chanpyona + header Vercel (patch-19)
+
+1. Kouri `supabase/patch-19-champ-grants.sql` nan SQL Editor (apre patch-18). Jwè yo ka li tab `championships` sèlman; enskripsyon ak match yo pase sèlman nan fonksyon `champ_*` yo. Anyen pa chanje nan fason chanpyona a mache.
+2. `vercel.json` (rasin ak `apps/web`) voye header sekirite yo: Content-Security-Policy, X-Frame-Options, X-Content-Type-Options, Referrer-Policy. Pèsonn pa ka mete sit la nan yon iframe.
+3. CSP a pèmèt sèlman sit la menm ak pwojè Supabase `eejqmflureucewcmpqqg.supabase.co`. **Si ou chanje pwojè Supabase oswa ou ajoute yon sèvis deyò** (Google Analytics, Facebook Pixel, chat…), ajoute domèn li nan `Content-Security-Policy` nan de `vercel.json` yo, sinon li bloke.
+
 ## Security model
 
 - Players cannot write any table directly; RLS lets them read only their own profile, ledger,

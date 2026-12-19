@@ -4259,3 +4259,7 @@ end $$;
 revoke execute on function public._champ_advance(bigint, uuid, uuid, text) from public, anon, authenticated;
 revoke execute on function public.pro_lookup(uuid[], text[]) from public, anon;
 grant execute on function public.pro_lookup(uuid[], text[]) to authenticated;
+
+-- ===== patch-19-champ-grants.sql (included here for fresh installs) =====
+revoke all on public.championships, public.championship_entries, public.championship_matches from anon, authenticated;
+grant select on public.championships to authenticated;
