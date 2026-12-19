@@ -48,12 +48,16 @@ begin
   if (select sum(matches_played) from public.profiles where id in (a, b)) <> 0 then raise exception 'FAIL demo counted in stats'; end if;
   if exists (select 1 from public.ledger where table_id = tid and wallet <> 'demo') then raise exception 'FAIL demo ledger wallet'; end if;
 
-  -- Refill: tops up to demo_bonus, at most once an hour.
-  perform pg_temp.as_user(a);
-  if (select demo_balance from public.profiles where id = a) < 500 then
-    begin perform public.demo_refill(); raise exception 'FAIL refill not limited';
-    exception when others then if sqlerrm like 'FAIL%' then raise; end if; if sqlerrm <> 'demo_refill_wait' then raise exception 'FAIL refill error %', sqlerrm; end if; end;
-  end if;
+  -- Refill (patch-16): tops up to demo_bonus, once a calendar month. Sign-up tokens don't count.
+  -- The loser of the match above refills; the winner's wallet is full, so nothing happens for them.
+  u := case when (select demo_balance from public.profiles where id = a) < 500 then a else b end;
+  perform pg_temp.as_user(u);
+  if public.demo_refill() <> 500 then raise exception 'FAIL refill amount'; end if;
+  if not (public.play_limits()->>'refill_used')::boolean then raise exception 'FAIL refill_used'; end if;
+  perform public._ledger_move(u, -100, 'demo', 'test', null, null, 'test', null);
+  begin perform public.demo_refill(); raise exception 'FAIL refill not limited';
+  exception when others then if sqlerrm like 'FAIL%' then raise; end if; if sqlerrm <> 'demo_refill_wait' then raise exception 'FAIL refill error %', sqlerrm; end if; end;
+  perform public._ledger_move(u, 100, 'demo', 'test', null, null, 'test', null);
 
   -- Demo tokens can never be withdrawn or used on a real table, admin adjust only touches real.
   begin perform public._ledger_move(a, -10, 'withdrawal', 'x', tid, null, null, null); raise exception 'FAIL withdrawal from demo';

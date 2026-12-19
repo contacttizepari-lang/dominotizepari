@@ -7,9 +7,10 @@ import { callFn, pingBazik, rpc } from '../lib/api';
 import { Avatar, ErrorBox, Spinner } from '../components/ui';
 import { fmt, goal } from '../lib/format';
 import { useSession } from '../lib/session';
-import { forgetPros, ProBadge, usePros } from '../lib/pro';
+import { forgetPros, ProBadge, usePros, PlayerBadges } from '../lib/pro';
+import { champPrizes, CHAMP_STATUS, type ChampRow } from '../lib/champ';
 
-type Tab = 'apesi' | 'peman' | 'retre' | 'pake' | 'jwe' | 'ledger' | 'ajiste' | 'tab' | 'flag' | 'parametr' | 'odit';
+type Tab = 'apesi' | 'peman' | 'retre' | 'pake' | 'jwe' | 'ledger' | 'ajiste' | 'tab' | 'chanp' | 'flag' | 'parametr' | 'odit';
 
 // ---------- small pieces ----------
 const IC: Record<string, ReactNode> = {
@@ -32,6 +33,7 @@ const IC: Record<string, ReactNode> = {
   search: <><circle cx="11" cy="11" r="7" /><path d="M20 20l-3.5-3.5" /></>,
   bell: <><path d="M6 8a6 6 0 0112 0c0 7 3 8 3 8H3s3-1 3-8" /><path d="M10 20a2 2 0 004 0" /></>,
   back: <path d="M19 12H5M11 18l-6-6 6-6" />,
+  trophy: <><path d="M8 21h8M12 17v4M7 4h10v5a5 5 0 01-10 0V4z" /><path d="M17 5h3v2a3 3 0 01-3 3M7 5H4v2a3 3 0 003 3" /></>,
 };
 const I = ({ n, s = 20, c }: { n: string; s?: number; c?: string }) => (
   <svg className="ic" width={s} height={s} viewBox="0 0 24 24" style={c ? { stroke: c } : undefined} aria-hidden>{IC[n]}</svg>
@@ -157,13 +159,14 @@ const Gate = ({ children }: { children: ReactNode }) => <div className="adm adm-
 const GROUPS: [string, [Tab, string, string][]][] = [
   ['KÒB', [['peman', 'cash', 'Peman'], ['retre', 'out', 'Retrè'], ['pake', 'box', 'Pakè ak pri']]],
   ['JWÈ', [['jwe', 'users', 'Jwè'], ['ledger', 'list', 'Ledger'], ['ajiste', 'adj', 'Voye token']]],
-  ['JWÈT', [['tab', 'grid', 'Tab an dirèk'], ['flag', 'alert', 'Sispèk']]],
+  ['JWÈT', [['tab', 'grid', 'Tab an dirèk'], ['chanp', 'trophy', 'Chanpyona'], ['flag', 'alert', 'Sispèk']]],
   ['SISTÈM', [['parametr', 'gear', 'Paramèt'], ['odit', 'eye', 'Odit']]],
 ];
 const TITLES: Record<Tab, [string, string]> = {
   apesi: ['Apèsi', 'tout bagay an dirèk'], peman: ['Peman', 'MonCash ak NatCash'], retre: ['Retrè', 'Bazik MonCash'],
   pake: ['Pakè ak pri', 'pri token yo an HTG'], jwe: ['Jwè', 'kont yo'], ledger: ['Ledger', 'tout mouvman token'],
   ajiste: ['Voye token', 'voye oswa retire token alamen'], tab: ['Tab an dirèk', 'tab k ap tann ak k ap jwe'],
+  chanp: ['Chanpyona', 'kreye, lanse oswa anile yon chanpyona'],
   flag: ['Sispèk', 'modèl pou verifye'], parametr: ['Paramèt', 'konfigirasyon platfòm lan'], odit: ['Odit', 'tout aksyon admin'],
 };
 
@@ -241,6 +244,7 @@ function Shell() {
           {tab === 'ledger' && <Ledger />}
           {tab === 'ajiste' && <Adjust preset={sendTo} key={sendTo?.id ?? 'none'} />}
           {tab === 'tab' && <LiveTables bump={bump} />}
+          {tab === 'chanp' && <AdminChampionships />}
           {tab === 'flag' && <Flags bump={bump} />}
           {tab === 'parametr' && <Settings />}
           {tab === 'odit' && <JsonList fn="admin_audit_log" args={{ p_page: 0 }} />}
@@ -658,7 +662,7 @@ function Users({ initial, onSend }: { initial: string; onSend: (u: UserRow) => v
           <thead><tr><th>Jwè</th><th>Imèl</th><th>Balans</th><th>Demo</th><th>Match</th><th>Genyen</th><th>Wòl</th><th /></tr></thead>
           <tbody>{data.map(u => (
             <tr key={u.id} className={u.suspended ? 'muted' : ''}>
-              <td><div className="who sm"><Avatar name={u.name} tone={tone(u.name)} /><div><b>{u.name}</b>{pro.id(u.id) && <> <ProBadge /></>}{u.suspended && <div className="st failed">sispann</div>}</div></div></td>
+              <td><div className="who sm"><Avatar name={u.name} tone={tone(u.name)} /><div><b>{u.name}</b><PlayerBadges pro={pro.id(u.id)} champ={pro.champId(u.id)} />{u.suspended && <div className="st failed">sispann</div>}</div></div></td>
               <td className="fine">{u.email}</td><td><b>{fmt(u.balance)}</b> tk</td><td className="fine">{fmt(Number(u.demo_balance ?? 0))}</td><td>{u.matches_played}</td><td>{u.matches_won}</td>
               <td>{u.role === 'admin' ? <span className="st review">admin</span> : <span className="fine">jwè</span>}</td>
               <td className="act">
@@ -825,6 +829,9 @@ const SETTINGS: [string, [string, SettingMeta][]][] = [
     ['turn_seconds', { label: 'Tan pou chak tou', kind: 'int', unit: 'segonn', min: 15, max: 120, note: 'Pou nouvo tab yo.' }],
     ['reveal_seconds', { label: 'Tan pou montre men yo', kind: 'int', unit: 'segonn', min: 2, max: 30, note: 'Pou nouvo tab yo.' }],
     ['two_player_draw', { label: '2 jwè: pran nan pil la', kind: 'bool', note: 'Pou nouvo tab yo.' }],
+  ]],
+  ['Enskripsyon', [
+    ['signup_webhook_url', { label: 'Webhook nouvo kont', kind: 'text', note: 'Lè yon moun kreye kont, nou voye non, imèl ak nimewo telefòn li sou lyen sa a (https). Kite l vid pou fèmen l.' }],
   ]],
   ['Sekirite ak tès', [
     ['admin_require_mfa', { label: 'Admin bezwen kòd 2 etap', kind: 'bool', note: 'Kite l aktive.' }],
@@ -1019,6 +1026,123 @@ function Rows({ rows }: { rows: Record<string, unknown>[] }) {
           <tr key={i}>{cols.map(c => <td key={c} className={c === 'delta' ? (Number(r[c]) < 0 ? 'neg' : 'pos') : c.endsWith('id') ? 'mono' : ''}>{show(c, r[c])}</td>)}</tr>
         ))}</tbody>
       </table>
+    </div>
+  );
+}
+
+// ---------- championships (patch-17) ----------
+function AdminChampionships() {
+  const { data, error, load } = useLoad<ChampRow[]>('champ_list');
+  const [name, setName] = useState('');
+  const [size, setSize] = useState<8 | 16>(8);
+  const [entry, setEntry] = useState('100');
+  const [mode, setMode] = useState<'pwen' | 'pati'>('pwen');
+  const [target, setTarget] = useState('100');
+  const [noshow, setNoshow] = useState('10');
+  const [rake, setRake] = useState('10');
+  const [closes, setCloses] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  useEffect(() => {
+    const ch = supabase.channel('admin-champs')
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'championships' }, () => { void load(); }).subscribe();
+    return () => { void supabase.removeChannel(ch); };
+  }, [load]);
+
+  const e = Math.floor(Number(entry) || 0);
+  const tg = Math.floor(Number(target) || 0);
+  const ns = Math.floor(Number(noshow) || 0);
+  const rk = Number(rake.replace(',', '.'));
+  const prev = champPrizes(size, e, Number.isFinite(rk) ? rk : 0);
+  const targetOk = mode === 'pwen' ? tg >= 5 && tg <= 200 : tg >= 1 && tg <= 15;
+  const ok = name.trim().length >= 3 && e >= 1 && targetOk && ns >= 1 && ns <= 240 && rk >= 0 && rk <= 50 && !busy;
+
+  const create = async () => {
+    if (!confirm(`Kreye "${name.trim()}"?\n${size} jwè · antre ${fmt(e)} token · ${goal(mode, tg)}\nGanyan: ${fmt(prev.first)} · 2èm: ${fmt(prev.second)} · Platfòm: ${fmt(prev.rake)}`)) return;
+    setBusy(true); setMsg(null);
+    try {
+      await rpc('champ_create', { p_name: name.trim(), p_size: size, p_entry: e, p_mode: mode, p_target: tg, p_noshow_minutes: ns,
+        p_rake_percent: rk, p_reg_closes_at: closes ? new Date(closes).toISOString() : null });
+      setMsg({ ok: true, text: `✓ "${name.trim()}" kreye. Jwè yo ka enskri kounye a nan paj Chanpyona a.` });
+      setName(''); setCloses(''); void load();
+    } catch (err) { setMsg({ ok: false, text: (err as Error).message }); }
+    finally { setBusy(false); }
+  };
+  const start = async (c: ChampRow) => {
+    if (!confirm(`Lanse "${c.name}"? App la ap tire pè yo osaza epi louvri ${c.size / 2} tab. Jwè yo gen ${c.noshow_minutes} minit pou parèt.`)) return;
+    try { await rpc('champ_start', { p_champ: c.id }); setMsg({ ok: true, text: `✓ "${c.name}" lanse. Tab premye tou a louvri.` }); void load(); }
+    catch (err) { setMsg({ ok: false, text: (err as Error).message }); }
+  };
+  const cancel = async (c: ChampRow) => {
+    const why = prompt(`Anile "${c.name}"? Tout ${c.players} jwè ap jwenn ${fmt(c.entry)} token yo tounen.\nRezon (opsyonèl):`, c.status === 'open' ? 'Pa ranpli' : '');
+    if (why === null) return;
+    try { const n = await rpc<number>('champ_cancel', { p_champ: c.id, p_reason: why }); setMsg({ ok: true, text: `✓ "${c.name}" anile. ${n} jwè ranbouse.` }); void load(); }
+    catch (err) { setMsg({ ok: false, text: (err as Error).message }); }
+  };
+
+  return (
+    <div className="stack-a">
+      <Card title="Nouvo chanpyona" className="narrow">
+        <p className="fine">Jwè yo peye antre a ak token reyèl lè yo enskri. Si chanpyona a pa ranpli, ou anile l epi tout moun ranbouse.</p>
+        <label className="afield">Non chanpyona a
+          <input value={name} maxLength={60} onChange={ev => setName(ev.target.value)} placeholder="Egz: Chanpyona Nwèl" />
+        </label>
+        <div className="aseg" role="group" aria-label="Kantite jwè">
+          <button aria-pressed={size === 8} onClick={() => setSize(8)}>8 jwè (3 tou)</button>
+          <button aria-pressed={size === 16} onClick={() => setSize(16)}>16 jwè (4 tou)</button>
+        </div>
+        <label className="afield">Antre pou chak jwè (token reyèl)
+          <input type="number" inputMode="numeric" min={1} value={entry} onChange={ev => setEntry(ev.target.value)} />
+        </label>
+        <div className="aseg" role="group" aria-label="Fason pou genyen yon match">
+          <button aria-pressed={mode === 'pwen'} onClick={() => { setMode('pwen'); if (tg < 5) setTarget('100'); }}>Pwen</button>
+          <button aria-pressed={mode === 'pati'} onClick={() => { setMode('pati'); if (tg > 15) setTarget('3'); }}>Pati</button>
+        </div>
+        <label className="afield">{mode === 'pwen' ? 'Pwen pou genyen yon match (5 a 200)' : 'Kantite pati (1 a 15)'}
+          <input type="number" inputMode="numeric" value={target} onChange={ev => setTarget(ev.target.value)} />
+        </label>
+        <label className="afield">Tan pou jwè a parèt sou tab li (minit). Apre sa li diskalifye.
+          <input type="number" inputMode="numeric" min={1} max={240} value={noshow} onChange={ev => setNoshow(ev.target.value)} />
+        </label>
+        <label className="afield">Pousantaj platfòm lan sou pòt la (%)
+          <input inputMode="decimal" value={rake} onChange={ev => setRake(ev.target.value)} />
+        </label>
+        <label className="afield">Dènye dat pou enskri (opsyonèl). Si l pa ranpli rive lè sa a, tout moun ranbouse otomatikman.
+          <input type="datetime-local" value={closes} onChange={ev => setCloses(ev.target.value)} />
+        </label>
+        <div className="champ-prev">
+          <span>Pòt: <b>{fmt(prev.pot)}</b></span>
+          <span>Ganyan: <b className="pos">{fmt(prev.first)}</b></span>
+          <span>2èm: <b>{fmt(prev.second)}</b></span>
+          <span>Platfòm: <b>{fmt(prev.rake)}</b></span>
+        </div>
+        <button className="mb big g" disabled={!ok} onClick={create}>{busy ? 'Tann…' : 'Kreye chanpyona a'}</button>
+        {msg && <p className={'amsg' + (msg.ok ? '' : ' err')} role="status">{msg.text}</p>}
+      </Card>
+      <Card title="Chanpyona yo" extra={<button className="sq n" onClick={load} aria-label="Rafrechi"><I n="refresh" s={16} /></button>}>
+        {error ? <ErrorBox message={error} /> : !data ? <Spinner /> : !data.length ? <p className="empty">Poko gen chanpyona.</p> : (
+          <table className="atable">
+            <thead><tr><th>Chanpyona</th><th>Jwè</th><th>Antre</th><th>Pòt</th><th>Platfòm</th><th>Eta</th><th /></tr></thead>
+            <tbody>{data.map(c => (
+              <tr key={c.id}>
+                <td><b>{c.name}</b><div className="fine">{goal(c.mode, c.target)} · {c.noshow_minutes} min pou parèt{c.reg_closes_at ? ` · enskri jiska ${new Date(c.reg_closes_at).toLocaleString('fr-HT', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}` : ''}</div></td>
+                <td><b>{c.players}/{c.size}</b></td>
+                <td>{fmt(c.entry)}</td>
+                <td><b>{fmt(c.status === 'open' ? c.pot : c.size * c.entry)}</b></td>
+                <td>{c.status === 'cancelled' ? '—' : <>{fmt(c.rake)} <span className="fine">({c.rake_percent}%)</span></>}</td>
+                <td><span className={'st ' + (c.status === 'open' ? 'pending' : c.status === 'running' ? 'sending' : c.status === 'finished' ? 'sent' : 'failed')}>{CHAMP_STATUS[c.status]}</span>
+                  {c.status === 'running' && <div className="fine">Tou {c.current_round}/{c.rounds}</div>}
+                  {c.winner_name && <div className="fine">🏆 {c.winner_name}</div>}</td>
+                <td className="act">
+                  <Link className="mb n" to={`/chanpyona/${c.id}`}>Wè</Link>
+                  {c.status === 'open' && <button className="mb g" disabled={c.players < c.size} title={c.players < c.size ? 'Tout plas yo dwe plen' : ''} onClick={() => start(c)}>Start</button>}
+                  {(c.status === 'open' || c.status === 'running') && <button className="mb r" onClick={() => cancel(c)}>Anile</button>}
+                </td>
+              </tr>
+            ))}</tbody>
+          </table>
+        )}
+      </Card>
     </div>
   );
 }

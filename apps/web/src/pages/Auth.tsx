@@ -13,10 +13,13 @@ function useAfterLogin() {
 export function Signup() {
   const { signup, session } = useSession();
   const done = useAfterLogin();
-  const [f, setF] = useState({ name: '', email: '', password: '', adult: false });
+  const [f, setF] = useState({ name: '', email: '', phone: '', password: '', adult: false });
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const [sentTo, setSentTo] = useState('');
+  // Invitation link from a player (?envite=Name): only shown, nothing is saved.
+  const [params] = useSearchParams();
+  const inviter = (params.get('envite') ?? '').trim().slice(0, 16);
   if (session) return <Navigate to="/akey" replace />;
   if (sentTo) return <CheckEmail email={sentTo} />;
 
@@ -25,6 +28,8 @@ export function Signup() {
     setError('');
     if (!f.adult) return setError('Ou dwe gen 18 an oswa plis pou w jwe.');
     if (f.password.length < 6) return setError('Modpas la dwe gen omwen 6 karaktè.');
+    const digits = f.phone.replace(/\D/g, '');
+    if (!(digits.length === 8 || (digits.length === 11 && digits.startsWith('509')))) return setError('Nimewo telefòn nan pa bon. Mete 8 chif yo, egz: 3712 3456.');
     setBusy(true);
     try { if ((await signup(f)) === 'verify') setSentTo(f.email.trim()); else done(); } catch (err) { setError((err as Error).message); } finally { setBusy(false); }
   };
@@ -33,10 +38,14 @@ export function Signup() {
       <PhotoHeader back="/" />
       <main className="sheet">
       <h1 className="h1">Kreye kont ou</h1>
+      {inviter && /^[\p{L}\p{N}_ ]{3,16}$/u.test(inviter) && <p className="ok-box"><b>{inviter}</b> envite w vin jwe domino avè l sou Tize Domino.</p>}
       <p className="muted">Antre nan tab la an mwens pase yon minit.</p>
       <form className="form" onSubmit={submit} noValidate>
         <label>Non jwè<input required maxLength={16} placeholder="Egz: TiJo" autoComplete="username" value={f.name} onChange={e => setF({ ...f, name: e.target.value })} /></label>
         <label>Imèl<input required type="email" inputMode="email" placeholder="non@egzanp.com" autoComplete="email" value={f.email} onChange={e => setF({ ...f, email: e.target.value })} /></label>
+        <label>Nimewo telefòn
+          <div className="phone-field"><span>+509</span><input required type="tel" inputMode="tel" placeholder="3712 3456" autoComplete="tel-national" value={f.phone} onChange={e => setF({ ...f, phone: e.target.value })} /></div>
+        </label>
         <label>Modpas<input required type="password" minLength={6} placeholder="Omwen 6 karaktè" autoComplete="new-password" value={f.password} onChange={e => setF({ ...f, password: e.target.value })} /></label>
         <label className="check"><input type="checkbox" checked={f.adult} onChange={e => setF({ ...f, adult: e.target.checked })} />Mwen gen 18 an oswa plis</label>
         {error && <ErrorBox message={error} />}

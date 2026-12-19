@@ -5,8 +5,8 @@ import { Link } from 'react-router-dom';
 import { ErrorBox, Page, Spinner, TitleBar } from '../components/ui';
 import { useSession } from '../lib/session';
 import { rpc } from '../lib/api';
-import { fmt, signed } from '../lib/format';
-import { ProBadge, isPro, proEndText, useShop } from '../lib/pro';
+import { fmt, signed, shortDate } from '../lib/format';
+import { ChampionBadge, ProBadge, isChampion, isPro, proEndText, useShop } from '../lib/pro';
 
 export default function Stats() {
   const { profile, logout, refresh } = useSession();
@@ -125,7 +125,8 @@ function ProfileCard() {
         </button>
         <input ref={file} type="file" accept="image/jpeg,image/png,image/webp" hidden onChange={pick} />
         <div className="grow">
-          <div className="profile-name">{p.name} {isPro(p) && <ProBadge />}</div>
+          <div className="profile-name">{p.name} {isChampion(p) && <ChampionBadge />} {isPro(p) && <ProBadge />}</div>
+          {isChampion(p) && <div className="champ-line">🏆 Chanpyon jiska {shortDate(p.champion_until!)}{(p.champion_wins ?? 0) > 1 ? ` · ${p.champion_wins} tit` : ''}</div>}
           <div className="sub">{[p.city, p.created_at && `Manm depi ${since(p.created_at)}`].filter(Boolean).join(' · ')}</div>
           {p.bio && <p className="profile-bio">{p.bio}</p>}
         </div>

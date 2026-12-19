@@ -8,6 +8,8 @@ export interface TableView {
   stake: number;
   /** Demo table: stakes and prizes are demo tokens. */
   isDemo: boolean;
+  /** Championship match table (patch-17): no stake at the table, anyone can watch. */
+  championshipId: string | null;
   pot: number;
   prize: number;
   /** Your seat, or -1 when you are not seated. */

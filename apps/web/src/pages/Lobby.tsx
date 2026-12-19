@@ -54,7 +54,7 @@ export default function Lobby() {
     let timer: ReturnType<typeof setTimeout> | undefined;
     const load = async () => {
       const { data, error } = await supabase.from('game_tables').select('id, size, mode, target, stake, names, is_demo')
-        .eq('status', 'waiting').order('created_at', { ascending: false }).limit(50);
+        .eq('status', 'waiting').is('championship_id', null).order('created_at', { ascending: false }).limit(50);
       if (error) return setLoadError('Nou pa t ka chaje tab yo.');
       setLoadError(''); setList(data as LobbyTable[]);
     };

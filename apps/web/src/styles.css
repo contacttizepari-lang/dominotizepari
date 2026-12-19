@@ -1225,3 +1225,123 @@ html, body, * { scrollbar-width: none; -ms-overflow-style: none; }
 .verify3 { display: grid; gap: 12px; align-content: start; text-align: center; }
 .verify3 .btn { width: 100%; justify-content: center; }
 .verify3-icon { width: 64px; height: 64px; margin: 4px auto 0; border-radius: 18px; display: grid; place-items: center; font-size: 32px; background: rgba(22, 163, 74, .12); color: #16a34a; }
+
+/* Sign-up phone number: fixed +509 in front (patch-15) */
+.phone-field { display: flex; align-items: stretch; border: 1px solid var(--field-line); border-radius: 12px; background: var(--field); overflow: hidden; }
+.phone-field:focus-within { border-color: var(--green); box-shadow: 0 0 0 3px rgba(126, 217, 86, .2); }
+.phone-field span { display: flex; align-items: center; padding: 0 12px; font-weight: 700; color: var(--text-muted); border-right: 1px solid var(--field-line); }
+.phone-field input { border: 0; border-radius: 0; background: transparent; box-shadow: none !important; }
+
+/* Demo refill once a month (patch-16) */
+.wt-sub .refill-next { font: 600 12px var(--body); color: #8A5E00; }
+
+/* "Envite moun": share the sign-up link outside the platform */
+.invite-card3 { display: flex; align-items: center; gap: 14px; padding: 16px; border-radius: 18px; background: linear-gradient(135deg, rgba(126, 217, 86, .16), rgba(126, 217, 86, .04)); border: 1px solid rgba(126, 217, 86, .35); }
+.invite-card3 b { display: block; font: 700 16px var(--head, inherit); margin-bottom: 2px; }
+.invite-card3 span { font-size: 13px; color: var(--text-muted); line-height: 1.4; }
+.invite-btn { gap: 8px; white-space: nowrap; flex: none; }
+.invite-backdrop { position: fixed; inset: 0; z-index: 50; background: rgba(2, 10, 28, .72); display: flex; align-items: flex-end; justify-content: center; }
+.invite-sheet { width: 100%; max-width: 480px; background: var(--navy); border: 1px solid var(--line); border-radius: 22px 22px 0 0; padding: 20px 18px calc(22px + env(safe-area-inset-bottom)); display: flex; flex-direction: column; gap: 14px; box-shadow: 0 -10px 40px rgba(0, 0, 0, .45); }
+.invite-sheet .muted { margin: 0; font-size: 14px; }
+.invite-link { display: flex; gap: 8px; }
+.invite-link input { min-height: 46px; font-size: 14px; color: var(--text-muted); }
+.invite-link .btn { flex: none; min-width: 92px; }
+.invite-nets { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; }
+.invite-nets a { display: flex; flex-direction: column; align-items: center; gap: 6px; text-decoration: none; color: #fff; font-size: 12px; font-weight: 600; padding: 10px 4px; border-radius: 14px; background: rgba(255, 255, 255, .05); }
+.invite-nets a:hover { background: rgba(255, 255, 255, .1); }
+.invite-nets i { width: 42px; height: 42px; border-radius: 50%; display: grid; place-items: center; font: 800 18px var(--body); font-style: normal; background: var(--net); color: #fff; }
+@media (min-width: 700px) { .invite-backdrop { align-items: center; } .invite-sheet { border-radius: 22px; } }
+
+/* ---------- Championships (patch-17) ---------- */
+.champ-promo { display: flex; align-items: center; gap: 12px; padding: 14px 16px; border-radius: 18px; text-decoration: none; color: #fff;
+  background: linear-gradient(120deg, rgba(255, 201, 74, .22), rgba(255, 201, 74, .06)); border: 1px solid rgba(255, 201, 74, .35); }
+.champ-promo > span:first-child { font-size: 26px; }
+.champ-promo b { display: block; font: 700 16px var(--head); color: var(--gold); }
+.champ-promo small { color: var(--muted3); font-size: 12.5px; }
+.champ-page { display: flex; flex-direction: column; gap: 16px; }
+.champ-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 14px; }
+.champ-card { display: flex; flex-direction: column; gap: 8px; padding: 16px; border-radius: 18px; background: var(--raise); border: 1px solid var(--line); color: #fff; text-decoration: none; }
+.champ-card.open { border-color: rgba(255, 201, 74, .4); }
+.champ-card.running { border-color: rgba(126, 217, 86, .45); }
+.champ-card h3 { margin: 0; font: 700 19px var(--head); }
+.champ-grid.small .champ-card { opacity: .8; }
+.cc-top { display: flex; gap: 8px; align-items: center; }
+.cc-st { font: 700 11px var(--body); letter-spacing: .05em; text-transform: uppercase; padding: 4px 9px; border-radius: 999px; background: rgba(255, 255, 255, .08); color: var(--muted3); }
+.cc-st.open { background: rgba(255, 201, 74, .16); color: var(--gold); }
+.cc-st.running { background: rgba(126, 217, 86, .16); color: var(--green); }
+.cc-st.cancelled { background: rgba(255, 138, 128, .14); color: var(--danger); }
+.cc-me { font: 600 11.5px var(--body); color: var(--green); }
+.cc-meta { color: var(--muted3); font-size: 13px; }
+.cc-fill { display: flex; align-items: center; gap: 10px; }
+.cc-fill .seat-bars { flex: 1; }
+.cc-prize { display: flex; justify-content: space-between; align-items: baseline; margin-top: auto; padding-top: 8px; border-top: 1px solid var(--line); font-size: 12.5px; color: var(--fine); }
+.cc-prize b { font: 700 16px var(--head); color: var(--gold); }
+.champ-head { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+.champ-head .info-pill3 { flex: none; }
+.champ-prizes { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+.champ-prizes .cp { display: flex; flex-direction: column; gap: 2px; padding: 12px; border-radius: 16px; background: var(--raise); border: 1px solid var(--line); }
+.champ-prizes .cp span { font-size: 12px; color: var(--fine); }
+.champ-prizes .cp b { font: 800 22px var(--head); }
+.champ-prizes .cp small { font-size: 11.5px; color: var(--muted3); }
+.champ-prizes .cp.first { border-color: rgba(255, 201, 74, .5); background: linear-gradient(160deg, rgba(255, 201, 74, .2), var(--raise)); }
+.champ-prizes .cp.first b { color: var(--gold); }
+.cp-htg { display: block; }
+.champ-reg { display: flex; flex-direction: column; gap: 12px; }
+
+.champ-go { text-align: center; }
+.champ-players { display: flex; flex-wrap: wrap; gap: 8px; }
+.cp-chip { display: inline-flex; align-items: center; gap: 8px; padding: 4px 12px 4px 4px; border-radius: 999px; background: var(--raise); font-size: 13px; }
+.cp-chip .avatar { width: 28px; height: 28px; font-size: 12px; }
+.champ-podium { display: flex; gap: 12px; }
+.champ-podium .pod { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 10px; }
+.champ-podium .pod > span:first-child { font-size: 30px; }
+.champ-podium .pod b { font: 700 17px var(--head); }
+.champ-podium .pod small { color: var(--green); font-weight: 700; }
+.champ-podium .pod.first b { color: var(--gold); font-size: 20px; }
+.bracket { display: grid; grid-template-columns: repeat(var(--rounds), minmax(190px, 1fr)); gap: 14px; overflow-x: auto; padding-bottom: 6px; }
+.b-round { display: flex; flex-direction: column; gap: 10px; }
+.b-col { flex: 1; display: flex; flex-direction: column; justify-content: space-around; gap: 10px; }
+.champ-title { display: none; margin: 0; font: 800 24px var(--head); width: 100%; }
+@media (min-width: 1100px) { .champ-title { display: block; } }
+.spec-table { margin: 0; }
+.b-title { font: 700 12px var(--body); letter-spacing: .06em; text-transform: uppercase; color: var(--fine); text-align: center; }
+.b-match { border-radius: 14px; background: var(--raise); border: 1px solid var(--line); padding: 8px 10px; display: flex; flex-direction: column; gap: 4px; font-size: 13px; }
+.b-match.mine { border-color: var(--gold); }
+.b-match.playing { border-color: rgba(126, 217, 86, .55); }
+.b-match.tbd { color: var(--fine); font-size: 12px; min-height: 64px; justify-content: center; text-align: center; border-style: dashed; background: transparent; }
+.b-p { display: flex; align-items: center; gap: 6px; }
+.b-p.win { font-weight: 700; color: var(--green); }
+.b-p.lose { color: var(--fine); text-decoration: line-through; text-decoration-color: rgba(255, 255, 255, .25); }
+.b-p.me .grow { color: var(--gold); }
+.b-ready { font: 600 11px var(--body); font-style: normal; padding: 1px 7px; border-radius: 999px; background: rgba(255, 255, 255, .08); color: var(--fine); }
+.b-ready.on { background: rgba(126, 217, 86, .18); color: var(--green); }
+.b-foot { display: flex; align-items: center; gap: 6px; font-size: 11.5px; color: var(--fine); border-top: 1px solid var(--line); padding-top: 5px; margin-top: 2px; }
+.b-foot .live { color: var(--green); font-weight: 700; }
+.b-watch { font: 700 12px var(--body); color: var(--navy); background: var(--green); padding: 3px 10px; border-radius: 999px; text-decoration: none; }
+.champ-checkin { display: flex; flex-direction: column; gap: 10px; }
+.ci-row { display: flex; align-items: center; gap: 10px; }
+.ci-row b { color: var(--fine); }
+.ci-row.on b { color: var(--green); }
+.spec { display: flex; flex-direction: column; gap: 12px; }
+.spec-p { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 16px; background: var(--raise); border: 1px solid var(--line); }
+.spec-p.turn { border-color: var(--green); box-shadow: 0 0 0 2px rgba(126, 217, 86, .25); }
+.spec-p.win { border-color: var(--gold); }
+.spec-p small { display: block; color: var(--fine); font-size: 12px; }
+.spec-sc { font: 700 16px var(--head); white-space: nowrap; }
+.spec-table .g3-felt { min-height: 220px; }
+.champ-prev { display: flex; flex-wrap: wrap; gap: 8px 18px; padding: 10px 12px; border-radius: 12px; background: rgba(4, 35, 80, .55); font-size: 13.5px; }
+.champ-prev .pos { color: var(--green); }
+@media (max-width: 600px) { .champ-prizes .cp b { font-size: 18px; } .bracket { grid-template-columns: repeat(var(--rounds), 170px); } }
+.cc-fill .seat-bars, .champ-reg .seat-bars { display: flex; gap: 4px; }
+.cc-fill .seat-bars i, .champ-reg .seat-bars i { flex: 1; width: auto; height: 8px; border-radius: 4px; background: var(--navy-3); }
+.cc-fill .seat-bars i.on, .champ-reg .seat-bars i.on { background: var(--green); }
+.champ-reg .seat-bars i { height: 10px; }
+
+/* Champion badge (patch-18) */
+.champ-badge { display: inline-flex; align-items: center; gap: 3px; vertical-align: middle; padding: 1px 6px 1px 5px; border-radius: 999px;
+  background: linear-gradient(135deg, #7ED956, #3FA34D 60%, #2C7A3A); color: #fff; font: 800 10px/1.5 var(--head); letter-spacing: .06em;
+  box-shadow: 0 0 0 1px rgba(255, 201, 74, .7), 0 2px 8px rgba(126, 217, 86, .35); white-space: nowrap; }
+.champ-badge svg { color: var(--gold); }
+.champ-badge.big { font-size: 13px; padding: 4px 12px 4px 9px; gap: 6px; letter-spacing: .02em; }
+.champ-line { font: 600 13px var(--body); color: var(--gold); margin-top: 4px; }
+.champ-podium .pod .champ-badge { margin: 4px 0; }

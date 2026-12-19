@@ -38,7 +38,7 @@ function toView(row: any, hand: { seat: number; tiles: Tile[] } | null): TableVi
   const myTurn = started && row.status === 'playing' && !row.result && row.turn === seat;
   const moves = myTurn ? legalMovesFor(tiles, chain, row.opening) : [];
   return {
-    id: row.id, size: row.size, mode: row.mode, target: row.target, stake: Number(row.stake), isDemo: !!row.is_demo,
+    id: row.id, size: row.size, mode: row.mode, target: row.target, stake: Number(row.stake), isDemo: !!row.is_demo, championshipId: row.championship_id ?? null,
     pot: Number(row.pot), prize: Number(row.prize ?? row.pot), seat, names: row.names ?? [],
     deadline: row.deadline ? Date.parse(row.deadline) : null,
     revealUntil: row.reveal_until ? Date.parse(row.reveal_until) : null,

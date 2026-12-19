@@ -15,6 +15,9 @@ export interface PlayLimits {
   demo_limit_base: number;
   bot_limit_base: number;
   badge_days: number;
+  /** Demo refill already used this calendar month (patch-16), and when it opens again. */
+  refill_used?: boolean;
+  refill_next?: string;
 }
 
 export function usePlayLimits() {

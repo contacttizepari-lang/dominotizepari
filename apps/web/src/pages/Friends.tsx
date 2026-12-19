@@ -1,9 +1,10 @@
 import { useEffect, useState } from 'react';
 import { Avatar, Empty, ErrorBox, Page, Spinner, TitleBar } from '../components/ui';
+import { InviteButton } from '../components/share-invite';
 import { DemoBadge } from '../components/wallet';
 import { toneOf } from './Home';
 import { onlineLabel, presenceLabel, useFriends, useOnlinePlayers, type Friend, type FriendTable } from '../lib/friends';
-import { ProBadge, usePros } from '../lib/pro';
+import { ProBadge, usePros, PlayerBadges } from '../lib/pro';
 import { useGame } from '../lib/game';
 import { PlayerActions } from '../components/player-actions';
 import { rpc } from '../lib/api';
@@ -68,6 +69,7 @@ export default function Friends() {
   return (
     <Page size="medium" nav className="friends-page">
       <TitleBar title="Zanmi" />
+      <InviteButton />
       <section className="fr-card stack-10">
         <label className="field">Chèche yon jwè
           <input type="search" placeholder="Tape non jwè a (2 lèt omwen)" value={q} onChange={e => setQ(e.target.value)} autoComplete="off" />
@@ -77,7 +79,7 @@ export default function Friends() {
             {found.map(r => (
               <div key={r.name} className="friend-row">
                 <Avatar name={r.name} tone={toneOf(r.name)} />
-                <div className="grow"><b>{r.name}</b>{pro.name(r.name) && <> <ProBadge /></>}</div>
+                <div className="grow"><b>{r.name}</b><PlayerBadges pro={pro.name(r.name)} champ={pro.champName(r.name)} /></div>
                 {relationBtn(r)}
               </div>
             ))}
@@ -93,7 +95,7 @@ export default function Friends() {
             {incoming.map(f => (
               <div key={f.id} className="friend-row">
                 <Avatar name={f.name} tone={toneOf(f.name)} src={avatarUrl(f.avatar)} />
-                <div className="grow"><b>{f.name}</b>{pro.id(f.id) && <> <ProBadge /></>}<div className="sub">vle vin zanmi w</div></div>
+                <div className="grow"><b>{f.name}</b><PlayerBadges pro={pro.id(f.id)} champ={pro.champId(f.id)} /><div className="sub">vle vin zanmi w</div></div>
                 <button className="btn primary small" disabled={!!busy} onClick={() => respond(f, true)}>Aksepte</button>
                 <button className="btn outline small" disabled={!!busy} onClick={() => respond(f, false)}>Refize</button>
               </div>
@@ -119,7 +121,7 @@ export default function Friends() {
                 <div key={p.id} className="friend-row">
                   <span className="av-wrap"><Avatar name={p.name} tone={toneOf(p.name)} src={avatarUrl(p.avatar)} /><i className="dot on" aria-hidden /></span>
                   <div className="grow">
-                    <b>{p.name}</b>{pro.id(p.id) && <> <ProBadge /></>} {p.relation === 'friend' && <span className="tag-friend">zanmi</span>}
+                    <b>{p.name}</b><PlayerBadges pro={pro.id(p.id)} champ={pro.champId(p.id)} /> {p.relation === 'friend' && <span className="tag-friend">zanmi</span>}
                     <div className="sub green">{onlineLabel(p)}{p.city ? ` · ${p.city}` : ''}</div>
                     {tableLine(p.table)}
                   </div>
@@ -151,7 +153,7 @@ export default function Friends() {
                 <div key={f.id} className="friend-row">
                   <span className="av-wrap"><Avatar name={f.name} tone={toneOf(f.name)} src={avatarUrl(f.avatar)} /><i className={'dot' + (f.online ? ' on' : '')} aria-hidden /></span>
                   <div className="grow">
-                    <b>{f.name}</b>{pro.id(f.id) && <> <ProBadge /></>}
+                    <b>{f.name}</b><PlayerBadges pro={pro.id(f.id)} champ={pro.champId(f.id)} />
                     <div className={'sub' + (f.online ? ' green' : '')}>{presenceLabel(f)}</div>
                     {tableLine(t)}
                   </div>
@@ -175,7 +177,7 @@ export default function Friends() {
             {outgoing.map(f => (
               <div key={f.id} className="friend-row">
                 <Avatar name={f.name} tone={toneOf(f.name)} src={avatarUrl(f.avatar)} />
-                <div className="grow"><b>{f.name}</b>{pro.id(f.id) && <> <ProBadge /></>}<div className="sub">ap tann repons</div></div>
+                <div className="grow"><b>{f.name}</b><PlayerBadges pro={pro.id(f.id)} champ={pro.champId(f.id)} /><div className="sub">ap tann repons</div></div>
                 <button className="btn outline small" disabled={!!busy} onClick={() => remove(f)}>Anile</button>
               </div>
             ))}

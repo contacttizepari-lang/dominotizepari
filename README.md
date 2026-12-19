@@ -67,6 +67,8 @@ psql tize_test -f supabase/tests/admin_send_test.sql # admin sends real or demo 
 psql tize_test -f supabase/tests/online_test.sql     # everyone online, invite anyone, table emoji
 psql tize_test -f supabase/tests/badge_test.sql      # Pro badge bought with Bazik, exactly once
 psql tize_test -f supabase/tests/limits_bots_test.sql # daily demo limits, monthly badge, bots
+psql tize_test -f supabase/tests/signup_webhook_test.sql # sign-up phone + webhook (pg_net stub)
+psql tize_test -f supabase/tests/championship_test.sql # championships: entries, bracket, no-show, payouts, champion badge
 ```
 
 ## 4. Deploy
@@ -157,6 +159,39 @@ Valè HTG: anba token reyèl yo (Akèy, ba anlè sou laptop, Istwa) gen "≈ X H
 4. Jwè pwofesyonèl yo jwe san limit. Admin > Jwè > "Bay badj" = 1 mwa gratis.
 5. Admin > Paramèt: `demo_daily_games`, `bot_daily_games` (0 = san limit), `badge_pro_days`, `bot_seconds`.
 6. Lobby > Demo > "Jwe kont bot": match la kòmanse touswit, ak token demo sèlman. Bot yo pa parèt nan rechèch, zanmi, online ni Top 10.
+
+## 17. Webhook nouvo kont + nimewo telefòn (patch-15)
+
+1. Supabase > Database > Extensions: aktive **pg_net** (patch la eseye aktive l tou).
+2. Kouri `supabase/patch-15-signup-webhook.sql` nan SQL Editor (apre patch-14).
+3. Fòm "Kreye kont" la mande nimewo telefòn (+509 ak 8 chif). Li sere nan pwofil la; yon nimewo pa ka sou 2 kont.
+4. Chak nouvo kont: baz done a voye yon POST JSON sou `signup_webhook_url` (Admin > Paramèt > Enskripsyon; vid = fèmen):
+   `{ "event": "signup", "id", "name", "email", "phone": "+50937123456", "phone_local": "37123456", "created_at", "email_confirmed": false, "source": "Tize Domino" }`.
+   Modpas la pa janm voye. Bot yo pa voye. Si webhook la pa reponn, kont lan kreye kanmenm.
+
+## 18. Rechaj demo 1 fwa pa mwa + bouton "Envite moun" (patch-16)
+
+1. Kouri `supabase/patch-16-demo-refill-month.sql` nan SQL Editor (apre patch-15).
+2. "Rechaje token demo" mache yon sèl fwa chak mwa (mwa kalandriye, lè Ayiti). Token enskripsyon yo ak token admin voye pa konte. Apre rechaj la, bouton an montre dat pwochen rechaj la.
+3. "Envite moun" (Akèy ak paj Zanmi): sou telefòn, meni pataje telefòn nan louvri touswit (WhatsApp, Facebook, Messenger, SMS…). Gen tou yon panèl ak lyen an pou kopye ak bouton pou rezo sosyal yo. Lyen an: `https://<adrès-app>/kont?envite=<non jwè a>`; paj "Kreye kont" la montre "X envite w". Anyen pa sere nan baz done a.
+
+## 19. Chanpyona (patch-17)
+
+1. Kouri `supabase/patch-17-championships.sql` nan SQL Editor (apre patch-16). Li mande pg_cron (deja aktive pou tab yo).
+2. Admin > Chanpyona: non, 8 oswa 16 jwè, antre (token reyèl), pwen (oswa pati) pou genyen yon match, minit pou parèt, % platfòm (10 pa defo), dat limit enskripsyon (opsyonèl).
+3. Jwè yo enskri nan paj /chanpyona: antre a soti nan kont reyèl yo touswit. Yo ka kite epi jwenn li tounen toutotan chanpyona a pa kòmanse.
+4. Lè tout plas yo plen, admin nan peze **Start**: app la tire pè yo osaza epi louvri yon tab 2 jwè pou chak match. Ganyan an pase; tou pwochen an louvri otomatikman lè 2 match ki anvan l yo fini.
+5. Sou tab la, chak jwè peze "Mwen la". Si youn pa parèt anvan tan an fini, li diskalifye epi lòt la pase. Si okenn pa parèt, app la tire youn osaza.
+6. Lajan: pòt = tout antre yo. Platfòm lan kenbe % la, 2èm nan jwenn antre l tounen, ganyan an pran rès la (8 × 100 = 800: platfòm 80, 2èm 100, ganyan 620). Pa gen token ki bouje sou tab chanpyona yo menm.
+7. Pa ranpli: admin peze **Anile** (oswa dat limit la rive) epi tout moun ranbouse. Admin ka anile yon chanpyona k ap jwe tou: tout moun jwenn antre yo tounen.
+8. Nenpòt jwè ki konekte ka gade tab chanpyona yo (bouton "Gade" nan tablo a). Spektatè yo pa wè domino nan men jwè yo.
+
+## 20. Badj Chanpyon (patch-18)
+
+1. Kouri `supabase/patch-18-champion-badge.sql` nan SQL Editor (apre patch-17).
+2. Ganyan yon chanpyona jwenn badj **CHANPYON** la otomatikman lè final la fini, pou 1 mwa (`champ_badge_days`, 30 jou). Si l genyen ankò pandan badj la aktif, yon lòt mwa ajoute sou dat la.
+3. Badj la parèt bò non jwè a toupatou badj PRO a parèt (tab, Top 10, zanmi, admin), epi nan pwofil li ("Chanpyon jiska…").
+4. Chanpyona ki te deja fini anvan patch la: ganyan an jwenn badj la pou 30 jou apre dat final la.
 
 ## Security model
 

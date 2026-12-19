@@ -16,7 +16,8 @@ import { DemoBadge } from '../components/wallet';
 import { FriendsPanel } from '../components/friends-panel';
 import { EMOJIS, EmojiBubble, EmojiPicker, useTableEmotes } from '../lib/emotes';
 import { V3Icon } from '../components/v3';
-import { HtgValue, ProBadge, ProCheer, ProWelcome, usePros } from '../lib/pro';
+import { HtgValue, ProBadge, ProCheer, ProWelcome, usePros, PlayerBadges } from '../lib/pro';
+import { ChampCheckIn, ChampMatchEnd, ChampPill, Spectate } from './ChampTable';
 
 /** Token unit for a table: demo tables pay in demo tokens. */
 const unitOf = (t: TableView) => (t.isDemo ? 'token demo' : 'token');
@@ -38,6 +39,11 @@ export default function TablePage() {
   if (view === null || view.status === 'cancelled') {
     return <Page size="narrow"><h1 className="h1">Tab sa a pa disponib</h1><p className="muted">Tab la fèmen oswa li pa egziste.</p><Link className="btn primary big" to="/jwe">Gade lòt tab yo</Link></Page>;
   }
+  if (view.championshipId) {
+    if (view.seat < 0) return <Spectate t={view} online={online} />;
+    if (view.finished) return <ChampMatchEnd t={view} />;
+    if (!view.started) return <ChampCheckIn t={view} reload={reload} />;
+  }
   if (view.seat < 0) return <Invite t={view} reload={reload} />;
   if (view.finished) return <MatchEnd t={view} />;
   if (view.started) return <><Game t={view} online={online} reload={reload} /><ProWelcome tableId={view.id} round={view.round} names={view.names} seat={view.seat} /></>;
@@ -46,7 +52,7 @@ export default function TablePage() {
 
 // ----------------------------------------------------------------- table seen before the match (v3)
 /** The wooden table with every seat on the rim: you at the bottom, the others around. */
-function SeatsTable({ t, pro, center }: { t: TableView; pro: { name: (n?: string | null) => boolean }; center: React.ReactNode }) {
+export function SeatsTable({ t, pro, center }: { t: TableView; pro: { name: (n?: string | null) => boolean; champName?: (n?: string | null) => boolean }; center: React.ReactNode }) {
   const n = t.size;
   const me = t.seat >= 0 ? t.seat : 0;
   const spot = (k: number) => (n === 2 ? (k === 0 ? 'bottom' : 'top') : (['bottom', 'right', 'top', 'left'][k] ?? 'top'));
@@ -59,7 +65,7 @@ function SeatsTable({ t, pro, center }: { t: TableView; pro: { name: (n?: string
         return (
           <div key={i} className={`rim-seat ${spot(k)}${name ? '' : ' empty'}${name && pro.name(name) ? ' pro' : ''}`}>
             <div className="rs-av">{name ? <Avatar name={name} tone={i === t.seat ? 'gold' : toneOf(name)} /> : <span className="seat-empty" aria-hidden>+</span>}</div>
-            <div className="rs-name">{name ? <>{name}{i === t.seat ? ' (ou)' : ''}{pro.name(name) && <> <ProBadge /></>}</> : 'Ap tann…'}</div>
+            <div className="rs-name">{name ? <>{name}{i === t.seat ? ' (ou)' : ''}<PlayerBadges pro={pro.name(name)} champ={pro.champName?.(name)} /></> : 'Ap tann…'}</div>
           </div>
         );
       })}
@@ -140,7 +146,7 @@ function Waiting({ t, reload }: { t: TableView; reload: () => Promise<void> }) {
 }
 
 // ----------------------------------------------------------------- game
-function useCountdown(deadline: number | null) {
+export function useCountdown(deadline: number | null) {
   const [now, setNow] = useState(Date.now());
   useEffect(() => { if (!deadline) return; const i = setInterval(() => setNow(Date.now()), 500); return () => clearInterval(i); }, [deadline]);
   return deadline ? Math.max(0, Math.ceil((deadline - now) / 1000)) : null;
@@ -156,7 +162,7 @@ function Game({ t, online, reload }: { t: TableView; online: boolean; reload: ()
   const prev = useRef({ chain: 0, passed: 0, myTurn: false, round: 0 });
   const emo = useTableEmotes(t.id, t.seat);
   const pro = usePros([], t.names);
-  const proTag = (i: number) => (pro.name(t.names[i]) ? <> <ProBadge /></> : null);
+  const proTag = (i: number) => <PlayerBadges pro={pro.name(t.names[i])} champ={pro.champName(t.names[i])} />;
 
   // Sounds and vibration
   useEffect(() => {
@@ -271,7 +277,7 @@ function Game({ t, online, reload }: { t: TableView; online: boolean; reload: ()
         <div className="g3-main">
           <header className="g3-bar">
             <Link className="round-btn" to="/akey" title="Match la ap kontinye; w ap ka tounen" aria-label="Akèy"><V3Icon n="back" s={20} /></Link>
-            <span className="info-pill3">Tab {host} · {n} jwè · {goal(t.mode, t.target)} · miz {fmt(t.stake)}{t.isDemo && <> <DemoBadge small /></>}</span>
+            {t.championshipId ? <ChampPill t={t} /> : <span className="info-pill3">Tab {host} · {n} jwè · {goal(t.mode, t.target)} · miz {fmt(t.stake)}{t.isDemo && <> <DemoBadge small /></>}</span>}
             <div className="grow" />
             {soundBtn}
           </header>
@@ -285,11 +291,11 @@ function Game({ t, online, reload }: { t: TableView; online: boolean; reload: ()
           </div>
         </div>
         <aside className="g3-side">
-          <div className="pot3">
+          {!t.championshipId && <div className="pot3">
             <div className="cap">Pòt la</div>
             <div className="pot-v">{fmt(t.prize)} {t.isDemo ? 'token demo' : 'token'}</div>
             <div className="pot-sub">{!t.isDemo && <HtgValue tokens={t.prize} className="pot-htg" />}moun ki genyen {goal(t.mode, t.target)} pran l</div>
-          </div>
+          </div>}
           <div className="sheet3">
             <div className="title">{t.mode === 'pwen' ? `Pwen (jiska ${t.target})` : `Pati (sou ${t.target})`}</div>
             {order.map(({ nm, i, s: sc }) => (
@@ -318,7 +324,7 @@ function Game({ t, online, reload }: { t: TableView; online: boolean; reload: ()
     <div className="shell"><main className="page game3 phone size-wide">
       <div className="g3-bar">
         <Link className="round-btn" to="/akey" title="Match la ap kontinye; w ap ka tounen" aria-label="Akèy"><V3Icon n="back" s={20} /></Link>
-        <span className="info-pill3">{t.isDemo && <><DemoBadge small /> </>}{goal(t.mode, t.target)} · miz {fmt(t.stake)} · <b className="gold">pòt {fmt(t.prize)}</b></span>
+        {t.championshipId ? <ChampPill t={t} /> : <span className="info-pill3">{t.isDemo && <><DemoBadge small /> </>}{goal(t.mode, t.target)} · miz {fmt(t.stake)} · <b className="gold">pòt {fmt(t.prize)}</b></span>}
         <EmojiPicker onPick={emo.send} className="mobile" />
         {soundBtn}
       </div>
@@ -331,7 +337,7 @@ function Game({ t, online, reload }: { t: TableView; online: boolean; reload: ()
   );
 }
 
-function RoundReveal({ t }: { t: TableView }) {
+export function RoundReveal({ t }: { t: TableView }) {
   const r = t.result!;
   const who = r.winner === null ? null : t.names[r.winner];
   return (

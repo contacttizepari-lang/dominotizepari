@@ -20,6 +20,8 @@ const Rules = lazy(() => import('./pages/Rules'));
 const Admin = lazy(() => import('./pages/Admin'));
 const Friends = lazy(() => import('./pages/Friends'));
 const Badge = lazy(() => import('./pages/Badge'));
+const ChampionshipList = lazy(() => import('./pages/Championships').then(m => ({ default: m.ChampionshipList })));
+const ChampionshipPage = lazy(() => import('./pages/Championships').then(m => ({ default: m.ChampionshipPage })));
 
 function Private({ children }: { children: ReactNode }) {
   const { session, loading } = useSession();
@@ -54,6 +56,8 @@ export default function App() {
           <Route path="/istwa" element={f(<History />)} />
           <Route path="/zanmi" element={f(<Friends />)} />
           <Route path="/badj" element={f(<Badge />)} />
+          <Route path="/chanpyona" element={f(<ChampionshipList />)} />
+          <Route path="/chanpyona/:id" element={f(<ChampionshipPage />)} />
           <Route path="/admin" element={p(<Admin />)} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>

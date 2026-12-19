@@ -7,10 +7,11 @@ import { useSession } from '../lib/session';
 import { useGame } from '../lib/game';
 import { useRanking, useWaitingTables } from '../lib/lobby';
 import { FriendsPanel } from '../components/friends-panel';
+import { InviteButton } from '../components/share-invite';
 import { fmt } from '../lib/format';
 import { rpc } from '../lib/api';
 import { avatarUrl } from '../lib/avatar';
-import { ProBadge, isPro, usePros } from '../lib/pro';
+import { ChampionBadge, ProBadge, isChampion, isPro, usePros, PlayerBadges } from '../lib/pro';
 import { FriendsStrip, PlayHero, StatsStrip, TableCard, V3Icon, WalletActions, WalletTile } from '../components/v3';
 
 export default function Home() {
@@ -28,7 +29,7 @@ function HomeMobile() {
         <Link to="/pwofil" aria-label="Pwofil mwen" className={'av-ring' + (isPro(profile) ? ' pro' : '')}>
           <Avatar name={name || '…'} tone="gold" src={avatarUrl(profile?.avatar_path)} />
         </Link>
-        <div className="grow"><div className="hello">Bonjou,</div><div className="name">{name || '…'} {isPro(profile) && <ProBadge />}</div></div>
+        <div className="grow"><div className="hello">Bonjou,</div><div className="name">{name || '…'} {isChampion(profile) && <ChampionBadge />} {isPro(profile) && <ProBadge />}</div></div>
         <Link className="round-btn" to="/pwofil" aria-label="Estatistik mwen"><V3Icon n="chart" s={18} /></Link>
       </div>
       {myTableId && (
@@ -38,7 +39,9 @@ function HomeMobile() {
         <WalletTile />
         <WalletActions />
         <PlayHero waiting={list ? list.length : null} />
+        <Link className="champ-promo" to="/chanpyona"><span aria-hidden>🏆</span><span className="grow"><b>Chanpyona</b><small>Enskri epi genyen pòt la</small></span><span aria-hidden>→</span></Link>
         <FriendsStrip />
+        <InviteButton />
         <StatsStrip />
         <nav className="home-links">
           <Link to="/top10">Top 10</Link><Link to="/istwa">Istwa token</Link><Link to="/reg">Règ jwèt la</Link>
@@ -85,6 +88,7 @@ function HomeDesktop() {
             <h1>Bonjou, {p?.name ?? ''}</h1>
             <p>{today()}{list ? ` · ${list.length} tab ap tann jwè kounye a` : ''}</p>
           </div>
+          {isChampion(p) && <Link className="pro-pill" to="/chanpyona"><ChampionBadge />Chanpyon</Link>}
           {isPro(p) && <Link className="pro-pill" to="/badj"><ProBadge />Jwè pwofesyonèl</Link>}
           <Link to="/pwofil" aria-label="Pwofil mwen" className={'av-ring big' + (isPro(p) ? ' pro' : '')}><Avatar name={p?.name ?? '?'} tone="gold" src={avatarUrl(p?.avatar_path)} /></Link>
         </header>
@@ -93,6 +97,7 @@ function HomeDesktop() {
           <WalletTile actions />
           <PlayHero waiting={list ? list.length : null} desktop />
         </div>
+        <Link className="champ-promo" to="/chanpyona"><span aria-hidden>🏆</span><span className="grow"><b>Chanpyona</b><small>Enskri nan yon chanpyona 8 oswa 16 jwè, oswa gade tab yo an dirèk</small></span><span aria-hidden>→</span></Link>
         <section className="stack-12">
           <div className="sec-head"><h3>Tab k ap tann jwè</h3><Link to="/jwe">Wè tout tab yo</Link></div>
           {joinError && <ErrorBox message={joinError} />}
@@ -112,12 +117,13 @@ function HomeDesktop() {
 
       <aside className="d3-side">
         <FriendsPanel />
+        <InviteButton />
         <section className="panel">
           <div className="panel-head"><h2 className="h2">Top 10</h2><div className="grow" /><Link className="small" to="/top10">Wè tout</Link></div>
           {!rows ? <Spinner /> : !rows.length ? <p className="muted small">Pèsonn poko genyen yon match.</p> : (
             <div className="rank-list3">
               {rows.slice(0, 5).map(r => (
-                <div key={r.rank} className="rank3"><span className={'rk' + (r.rank === 1 ? ' gold' : '')}>{r.rank}</span><Avatar name={r.name} tone={toneOf(r.name)} /><span className="grow">{r.name}{pro.name(r.name) && <> <ProBadge /></>}</span><b>{fmt(r.matches_won)}</b></div>
+                <div key={r.rank} className="rank3"><span className={'rk' + (r.rank === 1 ? ' gold' : '')}>{r.rank}</span><Avatar name={r.name} tone={toneOf(r.name)} /><span className="grow">{r.name}<PlayerBadges pro={pro.name(r.name)} champ={pro.champName(r.name)} /></span><b>{fmt(r.matches_won)}</b></div>
               ))}
               {me && <div className="rank3 me"><span className="rk">{me.rank}</span><Avatar name={me.name} tone="gold" /><span className="grow">Ou menm</span><b>{fmt(me.matches_won)}</b></div>}
             </div>

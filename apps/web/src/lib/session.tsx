@@ -10,7 +10,7 @@ interface Ctx {
   refresh: () => Promise<void>;
   login: (email: string, password: string) => Promise<void>;
   /** 'verify' = account created, the player must open the email link before logging in. */
-  signup: (input: { name: string; email: string; password: string; adult: boolean }) => Promise<'ok' | 'verify'>;
+  signup: (input: { name: string; email: string; phone: string; password: string; adult: boolean }) => Promise<'ok' | 'verify'>;
   resendConfirm: (email: string) => Promise<void>;
   /** "Bliye modpas": Supabase emails a link (Reset Password template) that opens /nouvo-modpas. */
   sendReset: (email: string) => Promise<void>;
@@ -73,13 +73,16 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       await rpc('record_login', { p_device: deviceId() ?? null }).catch(() => undefined);
       await refresh();
     },
-    signup: async ({ name, email, password, adult }) => {
+    signup: async ({ name, email, phone, password, adult }) => {
       if (!adult) throw new Error('Ou dwe gen 18 an oswa plis pou w jwe.');
       const free = await rpc<boolean>('name_available', { p_name: name.trim() });
       if (!free) throw new Error('Non sa a deja pran oswa li pa bon (3 a 16 lèt oswa chif).');
+      const tel = await rpc<string>('phone_available', { p_phone: phone });
+      if (tel === 'invalid_phone') throw new Error('Nimewo telefòn nan pa bon. Mete 8 chif yo, egz: 3712 3456.');
+      if (tel === 'phone_taken') throw new Error('Nimewo telefòn sa a deja sou yon lòt kont.');
       const { data, error } = await supabase.auth.signUp({
         email: email.trim(), password,
-        options: { data: { name: name.trim(), adult: true }, emailRedirectTo: `${window.location.origin}/akey` },
+        options: { data: { name: name.trim(), adult: true, phone: phone.trim() }, emailRedirectTo: `${window.location.origin}/akey` },
       });
       if (error) throw new Error(authError(error.message));
       // With "Confirm email" ON, an email that already has an account comes back with no identities.

@@ -28,6 +28,9 @@ export interface Profile {
   pro_since?: string | null;
   /** End of the paid Pro month (patch-14). The badge is active while this date is in the future. */
   pro_until?: string | null;
+  /** End of the "Chanpyon" badge month after winning a championship (patch-18). */
+  champion_until?: string | null;
+  champion_wins?: number;
   created_at?: string;
   self_excluded_until: string | null;
 }

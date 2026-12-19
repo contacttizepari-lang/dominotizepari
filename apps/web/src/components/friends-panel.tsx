@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom';
 import { Avatar } from './ui';
 import { toneOf } from '../pages/Home';
 import { onlineLabel, presenceLabel, useFriends, useOnlinePlayers } from '../lib/friends';
-import { ProBadge, usePros } from '../lib/pro';
+import { ProBadge, usePros, PlayerBadges } from '../lib/pro';
 import { rpc } from '../lib/api';
 import { avatarUrl } from '../lib/avatar';
 
@@ -50,7 +50,7 @@ export function FriendsPanel({ tableId, seatedIds = [] }: { tableId?: string; se
                 <div key={p.id} className="friend-row">
                   <span className="av-wrap"><Avatar name={p.name} tone={toneOf(p.name)} src={avatarUrl(p.avatar)} /><i className="dot on" aria-hidden /></span>
                   <div className="grow">
-                    <b>{p.name}</b>{pro.id(p.id) && <> <ProBadge /></>} {p.relation === 'friend' && <span className="tag-friend">zanmi</span>}
+                    <b>{p.name}</b><PlayerBadges pro={pro.id(p.id)} champ={pro.champId(p.id)} /> {p.relation === 'friend' && <span className="tag-friend">zanmi</span>}
                     <div className="sub green">{onlineLabel(p)}</div>
                     {st && st !== 'busy' && st !== 'ok' && <div className="sub red">{st}</div>}
                   </div>
@@ -77,7 +77,7 @@ export function FriendsPanel({ tableId, seatedIds = [] }: { tableId?: string; se
               <div key={f.id} className="friend-row">
                 <span className="av-wrap"><Avatar name={f.name} tone={toneOf(f.name)} src={avatarUrl(f.avatar)} /><i className={'dot' + (f.online ? ' on' : '')} aria-hidden /></span>
                 <div className="grow">
-                  <b>{f.name}</b>{pro.id(f.id) && <> <ProBadge /></>}
+                  <b>{f.name}</b><PlayerBadges pro={pro.id(f.id)} champ={pro.champId(f.id)} />
                   <div className={'sub' + (f.online ? ' green' : '')}>{presenceLabel(f)}</div>
                   {st && st !== 'busy' && st !== 'ok' && <div className="sub red">{st}</div>}
                 </div>

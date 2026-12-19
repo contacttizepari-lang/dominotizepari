@@ -4,7 +4,7 @@ import { supabase } from './supabase';
 const MESSAGES: Record<string, string> = {
   insufficient_tokens: 'Ou pa gen ase token reyèl.',
   insufficient_demo_tokens: 'Ou pa gen ase token demo. Peze "Rechaje token demo".',
-  demo_refill_wait: 'Ou ka rechaje token demo yon fwa chak èdtan. Eseye pita.',
+  demo_refill_wait: 'Ou deja rechaje token demo ou mwa sa a. Ou ka rechaje ankò premye jou mwa pwochen an.',
   demo_off: 'Token demo yo pa disponib pou kounye a.',
   demo_wallet_only_for_games: 'Token demo yo sèvi sèlman pou jwe sou tab demo.',
   account_suspended: 'Kont ou sispann. Kontakte sèvis kliyan.',
@@ -82,6 +82,19 @@ const MESSAGES: Record<string, string> = {
   player_offline: 'Jwè sa a pa online ankò. Ou ka envite l lè l tounen.',
   emoji_invalid: 'Emoji sa a pa disponib.',
   emoji_too_fast: 'Ralanti yon ti kras ak emoji yo.',
+  championship_table: 'Sa pa posib sou yon tab chanpyona.',
+  championship_match_pending: 'Ou gen yon match chanpyona k ap tann ou. Ale jwe l anvan.',
+  championship_not_found: 'Chanpyona sa a pa egziste.',
+  championship_closed: 'Enskripsyon chanpyona sa a fèmen.',
+  championship_full: 'Chanpyona a plen.',
+  championship_already_in: 'Ou deja enskri nan chanpyona sa a.',
+  championship_not_in: 'Ou pa enskri nan chanpyona sa a.',
+  championship_started: 'Chanpyona a deja kòmanse: ou pa ka kite l ankò.',
+  championship_not_full: 'Tout plas yo dwe plen anvan ou lanse chanpyona a.',
+  championship_name: 'Non chanpyona a dwe gen 3 a 60 karaktè.',
+  championship_noshow: 'Tan pou parèt la dwe ant 1 ak 240 minit.',
+  championship_date: 'Dat limit enskripsyon an dwe nan lavni.',
+  invalid_size: 'Kantite jwè a pa bon.',
 };
 
 export class ApiError extends Error {}

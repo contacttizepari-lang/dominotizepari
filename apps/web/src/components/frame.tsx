@@ -36,11 +36,13 @@ const TITLES: [string, string, () => string][] = [
   ['/achte', 'Achte token', () => 'MonCash oswa NatCash'],
   ['/retre', 'Retire kòb', () => 'Token yo tounen HTG sou MonCash oswa NatCash'],
   ['/badj', 'Badj Jwè pwofesyonèl', () => 'Badj lò ke tout jwè wè bò non w'],
+  ['/chanpyona', 'Chanpyona', () => 'Enskri, jwe, gade tab yo an dirèk'],
 ];
 
 const NAV: [string, string, ReactNode][] = [
   ['/akey', 'Akèy', NAV_ICONS['/akey']],
   ['/jwe', 'Jwe', NAV_ICONS['/jwe']],
+  ['/chanpyona', 'Chanpyona', <><path d="M8 21h8M12 17v4M7 4h10v5a5 5 0 01-10 0V4z" /><path d="M17 5h3v2a3 3 0 01-3 3M7 5H4v2a3 3 0 003 3" /></>],
   ['/zanmi', 'Zanmi', NAV_ICONS['/zanmi']],
   ['/top10', 'Top 10', NAV_ICONS['/top10']],
   ['/pwofil', 'Pwofil', NAV_ICONS['/pwofil']],

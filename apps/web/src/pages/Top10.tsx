@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { Avatar, Empty, ErrorBox, Page, Spinner, TitleBar } from '../components/ui';
 import { supabase } from '../lib/supabase';
 import { fmt } from '../lib/format';
-import { ProBadge, usePros } from '../lib/pro';
+import { ChampionBadge, ProBadge, usePros, PlayerBadges } from '../lib/pro';
 import { toneOf } from './Home';
 
 interface Row { rank: number; name: string; matches_won: number }
@@ -31,7 +31,7 @@ export default function Top10() {
               {k === 0 && <span className="crown3" aria-hidden>♛</span>}
               <span className={'av-ring' + (pro.name(rows[k]!.name) ? ' pro' : '')}><Avatar name={rows[k]!.name} tone={k === 0 ? 'gold' : toneOf(rows[k]!.name)} /></span>
               <div className="pd3-name">{rows[k]!.name}</div>
-              {pro.name(rows[k]!.name) && <ProBadge />}
+              {pro.champName(rows[k]!.name) && <ChampionBadge />}{pro.name(rows[k]!.name) && <ProBadge />}
               <div className="pd3-step"><b>{rows[k]!.rank}</b><span>{fmt(rows[k]!.matches_won)} genyen</span></div>
             </div>
           ) : <div key={k} className="pd3 empty" />)}
@@ -39,7 +39,7 @@ export default function Top10() {
         {rows.length > 3 && (
           <section className="card3 rank-list3">
             {rows.slice(3).map(r => (
-              <div key={r.rank} className="rank3"><span className="rk">{r.rank}</span><Avatar name={r.name} tone={toneOf(r.name)} /><span className="grow">{r.name}{pro.name(r.name) && <> <ProBadge /></>}</span><b>{fmt(r.matches_won)}</b></div>
+              <div key={r.rank} className="rank3"><span className="rk">{r.rank}</span><Avatar name={r.name} tone={toneOf(r.name)} /><span className="grow">{r.name}<PlayerBadges pro={pro.name(r.name)} champ={pro.champName(r.name)} /></span><b>{fmt(r.matches_won)}</b></div>
             ))}
           </section>
         )}

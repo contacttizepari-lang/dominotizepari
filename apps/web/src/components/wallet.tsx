@@ -3,17 +3,23 @@ import { Link } from 'react-router-dom';
 import { rpc } from '../lib/api';
 import { fmt } from '../lib/format';
 import { useSession } from '../lib/session';
+import { usePlayLimits } from '../lib/limits';
 
 /** Marks anything paid in demo tokens (tables, ledger rows). */
 export const DemoBadge = ({ small = false }: { small?: boolean }) => (
   <span className={'demo-badge' + (small ? ' small' : '')} title="Token demo: pou pratike, yo pa vo kòb">DEMO</span>
 );
 
-/** Tops the demo wallet back up (the database allows it once an hour). */
+/** Tops the demo wallet back up (the database allows it once a calendar month). */
 export function DemoRefill({ className = 'btn pill outline small' }: { className?: string }) {
   const { refresh } = useSession();
+  const limits = usePlayLimits();
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState('');
+  if (limits?.refill_used && !msg) {
+    const next = limits.refill_next ? new Date(limits.refill_next).toLocaleDateString('fr-HT', { day: 'numeric', month: 'long' }) : '';
+    return <span className="sub demo-msg refill-next" title="Ou ka rechaje token demo yon fwa chak mwa">Rechaj demo pwochen: {next}</span>;
+  }
   const go = async () => {
     setBusy(true); setMsg('');
     try { await rpc('demo_refill'); await refresh(); setMsg('Token demo yo rechaje.'); }
@@ -22,7 +28,7 @@ export function DemoRefill({ className = 'btn pill outline small' }: { className
   };
   return (
     <>
-      <button className={className} disabled={busy} onClick={go}>{busy ? 'Tann…' : 'Rechaje token demo'}</button>
+      <button className={className} disabled={busy} onClick={go} title="Ou ka rechaje token demo yon fwa chak mwa">{busy ? 'Tann…' : 'Rechaje token demo'}</button>
       {msg && <span className="sub demo-msg" role="status">{msg}</span>}
     </>
   );
